@@ -16,6 +16,16 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.6": {
+        "correcciones": [
+            "Adjuntos: dos archivos con el mismo nombre ya no se pisan entre sí",
+            "Si un archivo no se puede copiar (por ejemplo, está abierto en Word), el aviso dice cuál es y no queda nada a medias",
+            "El actualizador ya no se queda esperando si se corta la conexión, y explica cuando GitHub limita las consultas",
+            "Al importar un JSON con una fila sin nombre, dice cuál es",
+            "Diseño en ventanas angostas: filtros, tabla de Candidatos, tarjetas y tabla de Programación sin desbordes",
+        ],
+        "cambios": ["Los adjuntos aceptan también imágenes (PNG y JPG) y avisan si agregas el mismo archivo dos veces"],
+    },
     "1.4.5": {
         "correcciones": ["La actualización automática ya no se cierra sola a mitad de camino: el instalador cierra la app sin cerrarse a sí mismo"],
     },

@@ -100,8 +100,8 @@ async function paginaCandidatos(m, ctx) {
       h("td", {}, chip(f.asistencia, claseAsist(f.asistencia))), h("td", {}, chip(f.estado, claseEstado(f.estado))),
       h("td", {}, fmtH(f.horario_prueba), " ", chipReag(f.reagendas.pruebas, "prueba")),
       h("td", {}, [fmtF(f.fecha_entrevista).slice(0, 5), fmtH(f.hora_entrevista)].filter(Boolean).join(" · "), " ", chipReag(f.reagendas.entrevistas, "entrevista")),
-      h("td", {}, chipPct(f.comparable, cfg)), h("td", {}, f.grupo === "Pendiente de evaluar" ? h("span", { class: "tenue" }, f.hechas ? `Faltan ${f.falta.length}` : "Sin evaluar") : chip(f.grupo.split(":")[0], claseGrupo(f.grupo)))));
-    tabla.replaceChildren(h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, cab.map((c) => h("th", {}, c)))), h("tbody", {}, cuerpo)));
+      h("td", { class: "opc" }, chipPct(f.comparable, cfg)), h("td", { class: "opc" }, f.grupo === "Pendiente de evaluar" ? h("span", { class: "tenue" }, f.hechas ? `Faltan ${f.falta.length}` : "Sin evaluar") : chip(f.grupo.split(":")[0], claseGrupo(f.grupo)))));
+    tabla.replaceChildren(h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, cab.map((c) => h("th", { class: ["Resultado", "Grupo"].includes(c) ? "opc" : "" }, c)))), h("tbody", {}, cuerpo)));
     total.textContent = `${r.total} de ${r.todos}`;
   }
 
@@ -324,8 +324,8 @@ async function paginaReagendas(m, ctx) {
       const abierto = est.abierto === f.id;
       cuerpoTabla.push(h("tr", { class: "fila-nueva" + (abierto ? " sel" : ""), onclick: () => { est.abierto = abierto ? null : f.id; pintar(); } },
         h("td", {}, h("b", {}, f.nombre), h("small", { class: "sub-nombre" }, f.puesto)), h("td", {}, chip(f.estado, claseEstado(f.estado))),
-        h("td", {}, chipReag(f.reagendas.pruebas, "prueba") || h("span", { class: "tenue" }, "—"), " ", h("small", { class: "tenue" }, f.prueba_vigente)),
-        h("td", {}, chipReag(f.reagendas.entrevistas, "entrevista") || h("span", { class: "tenue" }, "—"), " ", h("small", { class: "tenue" }, f.entrevista_vigente)),
+        h("td", {}, chipReag(f.reagendas.pruebas, "prueba"), " ", f.prueba_vigente || f.reagendas.pruebas.n ? h("small", { class: "tenue" }, f.prueba_vigente) : h("span", { class: "tenue" }, "—")),
+        h("td", {}, chipReag(f.reagendas.entrevistas, "entrevista"), " ", f.entrevista_vigente || f.reagendas.entrevistas.n ? h("small", { class: "tenue" }, f.entrevista_vigente) : h("span", { class: "tenue" }, "—")),
         h("td", {}, f.postulaciones), h("td", {}, h("span", { class: "chip " + NIVEL_REAG[f.reagendas.nivel][0] }, NIVEL_REAG[f.reagendas.nivel][1]))));
       if (abierto) cuerpoTabla.push(h("tr", { class: "detalle-reag" }, h("td", { colSpan: 6 }, avisoReag(f.reagendas), lineaHistorial(f.historial),
         h("button", { class: "btn sec peq", onclick: () => ctx.ir("candidatos", { id: f.id }) }, "Abrir su ficha"))));
@@ -410,9 +410,9 @@ async function paginaProgramacion(m, ctx) {
     if (!r.filas.length) { cont.replaceChildren(sinFilas("Sin actividades con ese filtro.")); return; }
     const filas = r.filas.map((a) => h("tr", { class: "fila-nueva" + (a.situacion === "Atrasada" ? " atrasado" : ""), onclick: () => editar(a.id) },
       h("td", {}, h("b", {}, fmtF(a.fecha_inicio)), a.fecha_fin && a.fecha_fin !== a.fecha_inicio ? h("small", { class: "tenue" }, " → " + fmtF(a.fecha_fin)) : null),
-      h("td", { title: a.actividad }, a.actividad), h("td", {}, chip(a.fase, "")), h("td", {}, a.responsable), h("td", {}, chip(a.estado, a.estado === "Completada" ? "ok" : a.estado === "Sin reporte" ? "" : "av")), h("td", {}, chip(a.situacion, claseSit(a.situacion))),
+      h("td", { title: a.actividad }, a.actividad), h("td", { class: "opc" }, chip(a.fase, "")), h("td", {}, a.responsable), h("td", {}, chip(a.estado, a.estado === "Completada" ? "ok" : a.estado === "Sin reporte" ? "" : "av")), h("td", {}, chip(a.situacion, claseSit(a.situacion))),
       h("td", { onclick: (e) => e.stopPropagation() }, a.estado !== "Completada" ? h("button", { class: "btn sec peq", onclick: async () => { const rep = await preguntar("Reporte", "¿Cómo salió? (opcional)", a.reporte || "", true); if (rep === null) return; if ((await intentar(() => llamar("prog_estado", a.id, "Completada", rep))) !== undefined) { toast("Actividad completada"); pagina.refrescar(); } } }, "✓ Completar") : null)));
-    cont.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, ["Fecha", "Actividad", "Fase", "Responsable", "Estado", "Situación", ""].map((c) => h("th", {}, c)))), h("tbody", {}, filas)));
+    cont.replaceChildren(h("table", { class: "compacta prog" }, h("thead", {}, h("tr", {}, ["Fecha", "Actividad", "Fase", "Responsable", "Estado", "Situación", ""].map((c) => h("th", { class: c === "Fase" ? "opc" : "" }, c)))), h("tbody", {}, filas)));
   }
 
   async function calendario() {

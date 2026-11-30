@@ -526,10 +526,31 @@ def pendientes():
 
 
 def copiar_archivo(origen):
+    """Copia un archivo a la carpeta de datos con un nombre que nunca pisa a otro."""
     os.makedirs(CARPETA_ARCHIVOS, exist_ok=True)
-    nombre = f"{int(time.time())}_{os.path.basename(origen)}"
-    shutil.copy2(origen, os.path.join(CARPETA_ARCHIVOS, nombre))
+    base = os.path.basename(origen)
+    marca = int(time.time())
+    while os.path.exists(os.path.join(CARPETA_ARCHIVOS, f"{marca}_{base}")):
+        marca += 1  # dos archivos con el mismo nombre en el mismo segundo
+    nombre = f"{marca}_{base}"
+    destino = os.path.join(CARPETA_ARCHIVOS, nombre)
+    try:
+        shutil.copy2(origen, destino)
+    except OSError as e:
+        quitar_copia(nombre)
+        if not os.path.exists(origen):
+            raise ValueError(f"No se encontró «{base}». Quizá se movió o se borró.")
+        raise ValueError(f"No se pudo copiar «{base}». Si está abierto en otro programa (Word, Excel, "
+                         f"el visor de PDF), ciérralo y vuelve a guardar. ({e.strerror or e})")
     return nombre
+
+
+def quitar_copia(nombre):
+    """Borra una copia hecha por copiar_archivo (para no dejar archivos sueltos si algo falla)."""
+    try:
+        os.remove(os.path.join(CARPETA_ARCHIVOS, nombre))
+    except OSError:
+        pass
 
 
 def ruta_archivo(nombre):

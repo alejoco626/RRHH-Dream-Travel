@@ -1336,5 +1336,77 @@ class PruebasSeleccion(PruebasBase):
         self.assertNotIn("embudo", claves)
 
 
+class PruebasRobustez(unittest.TestCase):
+    """Adjuntos con el mismo nombre, errores claros, actualizador y JSON con filas malas."""
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.antes = bd.CARPETA_ARCHIVOS
+        bd.CARPETA_ARCHIVOS = os.path.join(self.t, "archivos")
+        for sub, texto in (("a", "CV de Ana"), ("b", "CV de Beto")):
+            os.makedirs(os.path.join(self.t, sub))
+            with open(os.path.join(self.t, sub, "CV.pdf"), "w") as f:
+                f.write(texto)
+
+    def tearDown(self):
+        bd.CARPETA_ARCHIVOS = self.antes
+
+    def _leer(self, nombre):
+        with open(bd.ruta_archivo(nombre)) as f:
+            return f.read()
+
+    def test_dos_archivos_con_el_mismo_nombre_no_se_pisan(self):
+        n1 = bd.copiar_archivo(os.path.join(self.t, "a", "CV.pdf"))
+        n2 = bd.copiar_archivo(os.path.join(self.t, "b", "CV.pdf"))
+        self.assertNotEqual(n1, n2)
+        self.assertEqual((self._leer(n1), self._leer(n2)), ("CV de Ana", "CV de Beto"))
+        self.assertTrue(n1.split("_", 1)[0].isdigit() and n1.endswith("_CV.pdf"))
+
+    def test_archivo_que_no_existe_da_un_error_claro(self):
+        with self.assertRaises(ValueError) as e:
+            bd.copiar_archivo(os.path.join(self.t, "no_esta.pdf"))
+        self.assertIn("no_esta.pdf", str(e.exception))
+
+    def test_si_un_adjunto_falla_se_borran_las_copias_ya_hechas(self):
+        import api
+        adj = [{"origen": os.path.join(self.t, "a", "CV.pdf")}, {"origen": os.path.join(self.t, "falta.pdf")}]
+        copiadas = []
+        with self.assertRaises(ValueError):
+            api._copiar_adjuntos(True, adj, copiadas)
+        self.assertEqual(len(copiadas), 1)
+        api._deshacer_copias(copiadas)
+        self.assertEqual(os.listdir(bd.CARPETA_ARCHIVOS), [])
+
+    def test_descarga_cortada_a_la_mitad_avisa_y_no_deja_el_hilo_colgado(self):
+        import http.client
+        import queue
+        from unittest import mock
+        import actualizador as a
+        cola = queue.Queue()
+        with mock.patch.object(a.urllib.request, "urlopen", side_effect=http.client.IncompleteRead(b"")), \
+                mock.patch.object(a, "limpiar_descargas"):
+            a.hilo_descargar({"nombre": "x.exe", "url": "https://x/x.exe", "sha256": "0" * 64}, cola)
+        tipo, mensaje = cola.get_nowait()
+        self.assertEqual(tipo, "error")
+        self.assertIn("conexión", mensaje)
+
+    def test_limite_de_github_se_explica(self):
+        import urllib.error
+        from unittest import mock
+        import actualizador as a
+        error = urllib.error.HTTPError("https://api", 403, "rate limit", {}, None)
+        with mock.patch.object(a.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(ValueError) as e:
+                a.consultar_ultima_version()
+        self.assertIn("limit", str(e.exception))
+
+    def test_json_con_una_fila_sin_nombre_dice_cual(self):
+        import datos_json
+        with self.assertRaises(ValueError) as e:
+            datos_json._limpio_candidato({"nombre": "", "telefono": "5555 1234"}, 7)
+        self.assertIn("7", str(e.exception))
+        self.assertIn("5555 1234", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

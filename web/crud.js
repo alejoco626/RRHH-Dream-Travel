@@ -48,7 +48,7 @@ function crearForm(mod, ctx) {
     } else if (c.tipo === "adjuntos") {
       const caja = h("div", {}); extra = h("div", {}, caja, h("button", { class: "btn sec peq", type: "button", style: { marginTop: "8px" }, onclick: async () => {
         const r = await intentar(() => llamar("elegir_archivos", false, true));
-        (r || []).forEach((f) => adjuntos.push({ id: null, archivo: null, origen: f.ruta, nombre: f.nombre, categoria: L.categorias[L.categorias.length - 1] || "Otro" }));
+        (r || []).forEach((f) => { if (adjuntos.some((x) => x.origen === f.ruta)) toast(`«${f.nombre}» ya estaba agregado.`); else adjuntos.push({ id: null, archivo: null, origen: f.ruta, nombre: f.nombre, categoria: L.categorias[L.categorias.length - 1] || "Otro" }); });
         pintarAdjuntos(caja);
       } }, "+ Agregar archivos"));
       extra.caja = caja; extra.pinta = () => pintarAdjuntos(caja);
@@ -310,7 +310,7 @@ async function abrirFicha(ctx, id, prefijo, heredar, alGuardar) {
       h("label", { class: "campo" }, "Observaciones", h("span", { class: "x" }, v.obs)),
       h("label", { class: "campo" }, "Pendientes o aspectos a reforzar", h("span", { class: "x" }, v.pend))),
     h("div", { style: { marginTop: "12px" } }, h("b", {}, "CV y archivos"), adjCaja,
-      h("button", { class: "btn sec peq", style: { marginTop: "8px" }, onclick: async () => { const r = await intentar(() => llamar("elegir_archivos", false, true)); (r || []).forEach((x) => adj.push({ id: null, archivo: null, origen: x.ruta, nombre: x.nombre, categoria: "CV" })); pintaAdj(); } }, "+ Agregar archivos")));
+      h("button", { class: "btn sec peq", style: { marginTop: "8px" }, onclick: async () => { const r = await intentar(() => llamar("elegir_archivos", false, true)); (r || []).forEach((x) => { if (adj.some((y) => y.origen === x.ruta)) toast(`«${x.nombre}» ya estaba agregado.`); else adj.push({ id: null, archivo: null, origen: x.ruta, nombre: x.nombre, categoria: "CV" }); }); pintaAdj(); } }, "+ Agregar archivos")));
   const allInputs = () => [v.candidato, v.puesto, v.fecha, v.hecha, ...cajas.flatMap((c) => [...c.crit, c.glob].filter(Boolean)), v.obs];
   cont.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); const l = allInputs(), i = l.indexOf(e.target); if (i >= 0 && l[i + 1]) l[i + 1].focus(); } });
   recalcular();

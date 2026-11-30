@@ -5,6 +5,7 @@ Cada método público lo llama JavaScript y devuelve {"ok": True, "datos": ...} 
 aaaa-mm-dd en la base de datos.
 """
 import functools
+import http.client
 import json
 import os
 import re
@@ -289,6 +290,21 @@ def seguro(funcion):
             registrar_error(traceback.format_exc())
             return {"ok": False, "error": f"Error inesperado: {type(e).__name__}: {e}"}
     return envoltura
+
+
+def _copiar_adjuntos(archivos, adjuntos, copiadas):
+    """Copia los adjuntos nuevos; lo copiado se anota en `copiadas` para poder deshacerlo."""
+    for a in adjuntos:
+        if a.get("origen"):
+            a["archivo"] = bd.copiar_archivo(a["origen"])
+            copiadas.append(a["archivo"])
+            if archivos:
+                a["origen"] = None
+
+
+def _deshacer_copias(copiadas):
+    for nombre in copiadas:
+        bd.quitar_copia(nombre)
 
 
 class DescargaEnCurso:
@@ -588,29 +604,34 @@ class Api:
         tabla = m["tabla"]
         datos = self._leer(clave, valores, id_actual)
         campos = CAMPOS[clave if clave in CAMPOS else tabla]
-        for c in campos:
-            if c["tipo"] == "archivo":
-                a = valores.get(c["clave"]) or {}
-                datos[c["clave"]] = bd.copiar_archivo(a["origen"]) if a.get("origen") \
-                    else (a.get("actual") or None)
-        adjuntos = adjuntos or []
-        for a in adjuntos:
-            if a.get("origen"):
-                a["archivo"] = bd.copiar_archivo(a["origen"])
-                a["origen"] = None
-        if tabla == "embudo" and id_actual is None:
-            datos["estado"] = m.get("estado") or "Activo"
-        if tabla == "vacaciones" and not datos.get("folio"):
-            datos["folio"] = bd.siguiente_folio(datos["fecha_solicitud"][:4])
-        nuevo_id = bd.guardar(tabla, datos, id_actual)
-        if any(c["tipo"] == "adjuntos" for c in campos):
-            actuales = {a["id"] for a in adjuntos if a.get("id")}
-            for previo in bd.adjuntos_de(tabla, nuevo_id):
-                if previo["id"] not in actuales:
-                    bd.quitar_adjunto(previo["id"])
-            for a in adjuntos:
-                if not a.get("id"):
-                    bd.agregar_adjunto(tabla, nuevo_id, a["archivo"], a.get("categoria", "Otro"))
+        copiadas = []
+        try:
+            for c in campos:
+                if c["tipo"] == "archivo":
+                    a = valores.get(c["clave"]) or {}
+                    if a.get("origen"):
+                        datos[c["clave"]] = bd.copiar_archivo(a["origen"])
+                        copiadas.append(datos[c["clave"]])
+                    else:
+                        datos[c["clave"]] = a.get("actual") or None
+            adjuntos = adjuntos or []
+            _copiar_adjuntos(True, adjuntos, copiadas)
+            if tabla == "embudo" and id_actual is None:
+                datos["estado"] = m.get("estado") or "Activo"
+            if tabla == "vacaciones" and not datos.get("folio"):
+                datos["folio"] = bd.siguiente_folio(datos["fecha_solicitud"][:4])
+            nuevo_id = bd.guardar(tabla, datos, id_actual)
+            if any(c["tipo"] == "adjuntos" for c in campos):
+                actuales = {a["id"] for a in adjuntos if a.get("id")}
+                for previo in bd.adjuntos_de(tabla, nuevo_id):
+                    if previo["id"] not in actuales:
+                        bd.quitar_adjunto(previo["id"])
+                for a in adjuntos:
+                    if not a.get("id"):
+                        bd.agregar_adjunto(tabla, nuevo_id, a["archivo"], a.get("categoria", "Otro"))
+        except BaseException:
+            _deshacer_copias(copiadas)  # no dejar archivos sueltos si el guardado falla
+            raise
         if tabla == "amonestaciones":
             bd.guardar_config("ultimo_firmante", datos["firmante"])
             bd.guardar_config("ultimo_cargo", datos["cargo_firmante"])
@@ -632,7 +653,7 @@ class Api:
     @seguro
     def elegir_archivos(self, pdf=False, multiple=False):
         tipos = ("PDF (*.pdf)",) if pdf else (
-            "Documentos (*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.xlsm)",)
+            "Documentos e imágenes (*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.xlsm;*.png;*.jpg;*.jpeg)",)
         r = self._dialogo("abrir", tipos=tipos, multiple=multiple)
         if not r:
             return []
@@ -899,18 +920,21 @@ class Api:
                     "puntaje": ev.texto_puntaje(detalle),
                     "observaciones": (datos.get("observaciones") or "").strip() or None,
                     "detalle": ev.a_texto(detalle)}
-        nuevo = bd.guardar("pruebas", registro, id_actual)
         adjuntos = datos.get("adjuntos") or []
-        for a in adjuntos:
-            if a.get("origen"):
-                a["archivo"] = bd.copiar_archivo(a["origen"])
-        actuales = {a["id"] for a in adjuntos if a.get("id")}
-        for previo in bd.adjuntos_de("pruebas", nuevo):
-            if previo["id"] not in actuales:
-                bd.quitar_adjunto(previo["id"])
-        for a in adjuntos:
-            if not a.get("id"):
-                bd.agregar_adjunto("pruebas", nuevo, a["archivo"], a.get("categoria", "Otro"))
+        copiadas = []
+        try:
+            _copiar_adjuntos(False, adjuntos, copiadas)  # primero los archivos: si uno falla, no se guarda nada a medias
+            nuevo = bd.guardar("pruebas", registro, id_actual)
+            actuales = {a["id"] for a in adjuntos if a.get("id")}
+            for previo in bd.adjuntos_de("pruebas", nuevo):
+                if previo["id"] not in actuales:
+                    bd.quitar_adjunto(previo["id"])
+            for a in adjuntos:
+                if not a.get("id"):
+                    bd.agregar_adjunto("pruebas", nuevo, a["archivo"], a.get("categoria", "Otro"))
+        except BaseException:
+            _deshacer_copias(copiadas)
+            raise
         if hecha:
             bd.confirmar_asistencia(candidato, False)
         else:
@@ -1295,7 +1319,7 @@ class Api:
         actualizador.limpiar_descargas()
         try:
             info = actualizador.consultar_ultima_version()
-        except (OSError, ValueError, AttributeError) as e:
+        except (OSError, ValueError, AttributeError, http.client.HTTPException) as e:
             if manual:
                 raise ValueError(f"No se pudo consultar GitHub: {e}")
             return None

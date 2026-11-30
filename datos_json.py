@@ -87,10 +87,12 @@ def _texto(v):
     return "" if v is None else str(v)
 
 
-def _limpio_candidato(c):
+def _limpio_candidato(c, posicion=None):
     nombre = sel.nombre_normal(c.get("nombre"))
     if not nombre:
-        raise ValueError("Hay un candidato sin nombre.")
+        donde = f" (el número {posicion} de la lista)" if posicion else ""
+        pista = f", con teléfono {c.get('telefono')}" if c.get("telefono") else ""
+        raise ValueError(f"Hay un candidato sin nombre{donde}{pista}. Corrige o quita esa fila del archivo.")
     d = {k: c.get(k) for k in bd.COLUMNAS["candidatos"]}
     d["nombre"] = nombre
     d["telefono"] = sel.telefono_normal(d.get("telefono"))
@@ -125,7 +127,7 @@ def importar(ruta, respaldar=True, actualizar=False, simular=False):
     """Carga el archivo. Con actualizar=True también corrige a los que ya existen con lo que diga
     el archivo (solo campos con valor); con simular=True no cambia nada y solo cuenta. Devuelve {'candidatos': n, 'programacion': n, 'omitidos': n, ...}."""
     datos = leer(ruta)
-    cands = [_limpio_candidato(c) for c in datos.get("candidatos", [])]
+    cands = [_limpio_candidato(c, i) for i, c in enumerate(datos.get("candidatos", []), 1)]
     prog = datos.get("programacion", [])
     existentes = {}
     for c in bd.listar("candidatos"):
@@ -217,7 +219,7 @@ def importar(ruta, respaldar=True, actualizar=False, simular=False):
 def verificar(ruta):
     """Compara lo que trae el archivo con lo que hay en la app (para detectar cargas incompletas)."""
     datos = leer(ruta)
-    cands = [_limpio_candidato(c) for c in datos.get("candidatos", [])]
+    cands = [_limpio_candidato(c, i) for i, c in enumerate(datos.get("candidatos", []), 1)]
     en_app = {}
     for c in bd.listar("candidatos"):
         en_app[sel.clave_candidato(c["nombre"], c["telefono"], c["correo"])] = c

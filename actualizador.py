@@ -4,12 +4,14 @@ Mismo método que la Calculadora de viajes D&T: se descarga el instalador, se ve
 SHA-256 y se ejecuta en silencio; el instalador cierra la app, la reemplaza y la vuelve a abrir.
 """
 import hashlib
+import http.client
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 from config_app import (AGENTE_HTTP, CARPETA_ACTUALIZACION, NOMBRE_INSTALADOR, PREFIJO_DESCARGA,
@@ -77,8 +79,13 @@ def consultar_ultima_version():
     solicitud = urllib.request.Request(
         URL_ULTIMA_VERSION,
         headers={"User-Agent": AGENTE_HTTP, "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(solicitud, timeout=TIEMPO_CONSULTA_S) as respuesta:
-        return interpretar_release(json.load(respuesta))
+    try:
+        with urllib.request.urlopen(solicitud, timeout=TIEMPO_CONSULTA_S) as respuesta:
+            return interpretar_release(json.load(respuesta))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):  # GitHub limita las consultas sin cuenta (varias PCs en la misma red)
+            raise ValueError("GitHub limitó las consultas desde esta red. Prueba de nuevo en un rato.")
+        raise
 
 
 def hilo_descargar(info, cola):
@@ -120,6 +127,12 @@ def hilo_descargar(info, cola):
     except (OSError, ValueError) as error:
         limpiar_descargas()
         cola.put(("error", str(error)))
+    except http.client.HTTPException:  # conexión cortada a mitad de la descarga
+        limpiar_descargas()
+        cola.put(("error", "La conexión se cortó durante la descarga. Inténtalo de nuevo."))
+    except Exception as error:  # el hilo nunca debe morir sin avisar: la pantalla quedaría esperando
+        limpiar_descargas()
+        cola.put(("error", f"No se pudo descargar la actualización ({type(error).__name__})."))
 
 
 def limpiar_descargas():
