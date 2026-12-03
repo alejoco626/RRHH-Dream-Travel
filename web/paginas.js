@@ -230,7 +230,8 @@ async function paginaCumpleanos(m, ctx) {
     const hoyAviso = r.personas.filter((p) => p.aviso);
     avisos.replaceChildren(...hoyAviso.map((p) => h("div", { class: "aviso-cumple" + (p.dias === 0 ? " hoy" : "") },
       h("span", { class: "ic" }, p.dias === 0 ? "🎂" : "🎈"),
-      h("span", {}, h("b", {}, p.dias === 0 ? "Hoy cumple años " : p.dias === 1 ? "Mañana cumple años " : `En ${p.dias} días cumple años `), p.nombre, p.anios ? ` (${p.anios} años)` : "", h("small", { class: "tenue" }, ` · ${p.fecha}`)))));
+      h("span", {}, h("b", {}, p.dias === 0 ? "Hoy cumple años " : p.dias === 1 ? "Mañana cumple años " : `En ${p.dias} días cumple años `), p.nombre, p.anios ? ` (${p.anios} años)` : "", h("small", { class: "tenue" }, ` · ${p.fecha}`)),
+      h("button", { class: "btn pri peq", style: { marginLeft: "auto" }, onclick: () => abrirTarjeta(p) }, "Tarjeta"))));
     const q = est.buscar.trim().toLowerCase();
     const coincide = (x) => !q || x.nombre.toLowerCase().includes(q);
     if (est.filtro === "sin") {
@@ -248,7 +249,7 @@ async function paginaCumpleanos(m, ctx) {
     if (est.porMes) filas = filas.slice().sort((a, b) => a.mes - b.mes || a.dia - b.dia || a.nombre.localeCompare(b.nombre));
     const tr = (p) => h("tr", { class: "fila-nueva" + (p.dias === 0 ? " cumple-hoy" : "") }, h("td", {}, h("b", {}, p.nombre), h("small", { class: "sub-nombre" }, [p.puesto, p.departamento].filter(Boolean).join(" · "))),
       h("td", {}, p.fecha, " ", h("small", { class: "tenue" }, edad(p))), h("td", {}, chipDias(p)),
-      h("td", {}, h("button", { class: "btn sec peq", onclick: () => ctx.ir("empleados", { id: p.id }) }, "Ver ficha")));
+      h("td", { style: { whiteSpace: "nowrap" } }, h("button", { class: "btn pri peq", onclick: () => abrirTarjeta(p) }, "🎂 Tarjeta"), " ", h("button", { class: "btn sec peq", onclick: () => ctx.ir("empleados", { id: p.id }) }, "Ver ficha")));
     const filasHtml = [];
     let mesActual = null;
     filas.forEach((p) => {

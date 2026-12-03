@@ -4,6 +4,7 @@ Cada método público lo llama JavaScript y devuelve {"ok": True, "datos": ...} 
 {"ok": False, "error": "texto"}. Las fechas viajan como dd/mm/aaaa hacia la pantalla y como
 aaaa-mm-dd en la base de datos.
 """
+import base64
 import functools
 import http.client
 import json
@@ -1423,6 +1424,21 @@ class Api:
                         "semana": sum(1 for p in personas if p["dias"] <= 7),
                         "mes": sum(1 for p in personas if p["proximo"][:7] == hoy.isoformat()[:7]),
                         "sin_fecha": len(sin_fecha), "total": len(personas)}}
+
+    @seguro
+    def tarjeta_guardar(self, datos_base64, nombre="tarjeta.png"):
+        """Guarda la tarjeta de cumpleaños como PNG (respaldo cuando el portapapeles no está disponible)."""
+        ruta = self._dialogo("guardar", nombre=nombre, tipos=("Imagen PNG (*.png)",))
+        if not ruta:
+            return {"ruta": ""}
+        if not ruta.lower().endswith(".png"):
+            ruta += ".png"
+        try:
+            with open(ruta, "wb") as f:
+                f.write(base64.b64decode(datos_base64))
+        except (OSError, ValueError) as e:
+            raise ValueError(f"No se pudo guardar la imagen: {e}") from None
+        return {"ruta": ruta}
 
     @seguro
     def cumpleanos_avisos(self, marcar=False):

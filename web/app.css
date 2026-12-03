@@ -293,3 +293,15 @@ table.compacta.prog td{max-width:200px}
 tr.cumple-hoy td{background:rgba(27,138,90,.07)}
 tr.sep-mes td{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--sec);background:rgba(120,140,160,.08);padding-top:9px;padding-bottom:9px}
 .barra .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap;cursor:pointer}
+/* tarjetas de cumpleaños */
+.tarj{display:flex;gap:18px;align-items:flex-start}
+.tarj-izq{flex:0 0 420px}
+.tarj-vista{width:420px;height:420px;border-radius:12px;box-shadow:0 6px 22px rgba(0,30,60,.22);display:block;background:#eef3f8}
+.tarj-der{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.tarj-der label{font-size:12px;color:var(--sec);margin-top:6px}
+.tarj-cab{font-weight:700;font-size:13px}
+.tarj-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.tarj-mini{width:100%;aspect-ratio:1;border-radius:7px;cursor:pointer;border:2px solid transparent;transition:transform .12s,border-color .12s}
+.tarj-mini:hover{transform:scale(1.07)}
+.tarj-mini.sel{border-color:#960018;box-shadow:0 0 0 2px rgba(150,0,24,.25)}
+.tarj-der textarea{resize:none}

@@ -19,6 +19,7 @@ NOVEDADES = {
     "1.4.7": {
         "nuevo": [
             "Área de Cumpleaños del personal: lista ordenada por lo que falta, filtros (hoy, 7 días, este mes), vista por mes y personas sin fecha",
+            "Tarjetas de felicitación con la marca: 12 diseños (pastel y velas, globos, regalos, viajes…) con nombre y mensaje editables, y botón «Copiar imagen» para pegarla directo",
             "Aviso al abrir la app 3, 2 y 1 día antes de cada cumpleaños (y el mismo día), una vez al día; también aparece un contador en el menú",
         ],
         "cambios": [
