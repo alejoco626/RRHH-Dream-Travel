@@ -8,7 +8,7 @@ import evaluacion as ev
 
 AZUL = "#003D6B"
 CORINTO = "#960018"
-LOGO_BLANCO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "logo_blanco.png")
+LOGO_BLANCO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plantillas", "logo_blanco.png")
 GRIS = "#F2F2F2"
 LINEA = "#C9D3DE"
 
@@ -133,16 +133,14 @@ def construir(ruta, candidato, detalle, fila, umbral_a, umbral_b, generado=None)
 
     def pie(lienzo, doc):
         lienzo.saveState()
-        alto = 17 * mm
+        alto = 24 * mm
         lienzo.setFillColor(azul)
         lienzo.rect(0, A4[1] - alto, A4[0], alto, stroke=0, fill=1)
         if os.path.exists(LOGO_BLANCO):
-            lienzo.drawImage(LOGO_BLANCO, 20 * mm, A4[1] - alto + 3 * mm, 11 * mm, 11 * mm, mask="auto")
+            lienzo.drawImage(LOGO_BLANCO, 18 * mm, A4[1] - alto + 2 * mm, 25.5 * mm, 20.6 * mm, mask="auto")
         lienzo.setFillColor(colors.white)
-        lienzo.setFont("Helvetica-Bold", 12)
-        lienzo.drawString(34 * mm, A4[1] - 8.5 * mm, "Dream & Travel")
-        lienzo.setFont("Helvetica", 7)
-        lienzo.drawString(34 * mm, A4[1] - 12.5 * mm, "RECURSOS HUMANOS")
+        lienzo.setFont("Helvetica-Bold", 9)
+        lienzo.drawRightString(A4[0] - 20 * mm, A4[1] - alto / 2 - 1 * mm, "RECURSOS HUMANOS")
         lienzo.setFont("Helvetica", 7.5)
         lienzo.setFillColor(colors.HexColor("#5A6B7B"))
         lienzo.drawString(20 * mm, 10 * mm, f"Dream & Travel · Recursos Humanos · Generado el {hoy}")
@@ -150,7 +148,7 @@ def construir(ruta, candidato, detalle, fila, umbral_a, umbral_b, generado=None)
         lienzo.restoreState()
 
     doc = SimpleDocTemplate(ruta, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
-                            topMargin=26 * mm, bottomMargin=18 * mm,
+                            topMargin=32 * mm, bottomMargin=18 * mm,
                             title=f"Evaluación - {candidato['nombre']}", author="Dream & Travel")
     doc.build(historia, onFirstPage=pie, onLaterPages=pie)
     return ruta
