@@ -42,10 +42,30 @@ function selectDe(opciones, valor, extra) { const s = h("select", extra || {}, o
 function sinFilas(t) { return h("div", { class: "vacio" }, t); }
 function skTabla() { return h("div", { class: "tarjeta" }, esqueleto(8)); }
 
+/* ---------- mover de etapa: pide motivo al cerrar y fecha/hora al pasar a Entrevista ---------- */
+async function pedirEntrevista(f) {
+  const fecha = h("input", { placeholder: "dd/mm/aaaa", value: f.fecha_entrevista ? fmtF(f.fecha_entrevista) : "" }); mascaraFecha(fecha);
+  const hora = h("input", { placeholder: "15:00", value: f.hora_entrevista || "" });
+  const cuerpo = h("div", { class: "rejilla" }, campoF("Fecha de la entrevista", fecha, {}), campoF("Hora", hora, {}),
+    h("p", { class: "tenue completo" }, "La entrevista queda registrada en Candidatos, en Entrevistas y en el Resumen."));
+  const ok = await modal(`Entrevista · ${f.nombre}`, cuerpo, [{ texto: "Cancelar", valor: false }, { texto: "Guardar y pasar a entrevista", tipo: "pri", valor: true, antes: () => { if (!fecha.value.trim() || !hora.value.trim()) { toast("Escribe la fecha y la hora de la entrevista.", "error"); return false; } return true; } }], { ancho: "460px" });
+  return ok ? { fecha: fecha.value.trim(), hora: hora.value.trim() } : null;
+}
+async function moverEstado(f, nuevo, cfg) {
+  let motivo = "", fecha = "", hora = "";
+  if (cfg.cerrados.includes(nuevo) && nuevo !== "Contratado") { motivo = await preguntar("Motivo", `¿Por qué pasa a «${nuevo}»? (opcional)`, f.motivo || "", true); if (motivo === null) return false; }
+  if ((nuevo === "Entrevista" || nuevo === "Finalista") && f.hechas === 0 && ["Nuevo", "En evaluación"].includes(f.estado)) { toast(`${f.nombre} todavía no tiene ninguna nota. Primero usa «Evaluar»; mientras tanto se queda en ${f.estado}.`, "error"); return false; }
+  if (nuevo === "Entrevista") { const e = await pedirEntrevista(f); if (!e) return false; fecha = e.fecha; hora = e.hora; }
+  const r = await intentar(() => llamar("candidato_estado", f.id, nuevo, motivo, fecha, hora)); if (r === undefined) return false;
+  (r.avisos || []).forEach((a) => toast(a, "info"));
+  toast(`${f.nombre}: ${nuevo}`); return true;
+}
+async function descargarPdf(id) { const r = await intentar(() => llamar("candidato_pdf", id)); if (r) toast(r.mensaje); }
+
 /* ============================ CANDIDATOS ============================ */
 async function paginaCandidatos(m, ctx) {
   const cfg = await configSel();
-  const est = { estado: "__activos", grupo: "", buscar: "", id: null, datos: null };
+  const est = { estado: "", grupo: "", buscar: "", id: null, datos: null };
   const franja = h("div", { class: "franja-etapas" });
   const tabla = h("div", { class: "scroll", style: { flex: 1 } });
   const detalle = h("div", { class: "form tarjeta det" }, h("div", { class: "vacio" }, "Elige un candidato para ver su ficha"));
@@ -86,7 +106,7 @@ async function paginaCandidatos(m, ctx) {
 
   function pintarFranja(r) {
     const activos = cfg.activos.reduce((a, e) => a + (r.por_estado[e] || 0), 0);
-    const items = [["__activos", "En proceso", activos], ...cfg.estados.map((e) => [e, e, r.por_estado[e] || 0])];
+    const items = [["", "Todos", r.todos], ["__activos", "En proceso", activos], ...cfg.estados.map((e) => [e, e, r.por_estado[e] || 0])];
     const max = Math.max(1, ...items.map((x) => x[2]));
     franja.replaceChildren(...items.map(([k, t, n]) => h("div", { class: "etapa" + (est.estado === k ? " sel" : ""), onclick: () => { est.estado = est.estado === k ? "" : k; pagina.refrescar(); } },
       h("b", {}, n), h("small", {}, t), h("div", { class: "bar", style: { width: (n / max * 100) + "%" } }))));
@@ -132,15 +152,14 @@ async function paginaCandidatos(m, ctx) {
         h("div", { class: "dato" }, h("small", {}, "Mover a"), h("div", { class: "mover" }, cierres.map((e) => h("button", { class: "btn sec peq", onclick: () => cambiarEstado(f, e) }, e))))),
       h("div", { class: "acciones" },
         h("button", { class: "btn pri", onclick: () => evaluar(f.id) }, "Evaluar"),
+        h("button", { class: "btn sec", onclick: () => descargarPdf(f.id) }, "PDF"),
         h("button", { class: "btn sec", onclick: () => editar(f.id) }, "Editar"),
         h("button", { class: "btn peligro", onclick: () => eliminar(f) }, "Eliminar")));
   }
 
   async function cambiarEstado(f, nuevo) {
-    let motivo = "";
-    if (cfg.cerrados.includes(nuevo) && nuevo !== "Contratado") { motivo = await preguntar("Motivo", `¿Por qué pasa a «${nuevo}»? (opcional)`, f.motivo || "", true); if (motivo === null) return; }
-    const r = await intentar(() => llamar("candidato_estado", f.id, nuevo, motivo)); if (r === undefined) return;
-    toast(`${f.nombre}: ${nuevo}`); await pagina.refrescar(); abrir(f.id);
+    if (!(await moverEstado(f, nuevo, cfg))) return;
+    await pagina.refrescar(); abrir(f.id);
   }
 
   async function eliminar(f) {
@@ -259,7 +278,7 @@ async function abrirEvaluacion(id, cfg) {
     sugerencia = g.sugerencia; toast("Evaluación guardada"); return true;
   } }], { ancho: "820px", fijo: true });
   if (ok && sugerencia && (await confirmar(`Según el resultado, lo recomendado es pasar a «${sugerencia}». ¿Aplicarlo ahora?`, "Siguiente paso", false, "Sí, aplicar")))
-    await intentar(() => llamar("candidato_estado", id, sugerencia, ""));
+    await moverEstado({ id, nombre: r.nombre, fecha_entrevista: r.fecha_entrevista, hora_entrevista: r.hora_entrevista }, sugerencia, cfg);
 }
 
 /* ============================ MATRIZ Y RANKING ============================ */
@@ -473,5 +492,64 @@ async function paginaProgramacion(m, ctx) {
     if (est.vista === "lista") { lista(r); total.textContent = `${r.filas.length} actividades`; } else await calendario();
   };
   bus.addEventListener("input", debounce(() => pagina.refrescar())); sp.addEventListener("change", () => pagina.refrescar());
+  return pagina;
+}
+
+/* ============================ PRUEBAS Y ENTREVISTAS (por etapa) ============================ */
+async function paginaEtapa(m, ctx) {
+  const cfg = await configSel();
+  const pruebas = m.etapa === "pruebas";
+  const estados = pruebas ? ["Nuevo", "En evaluación"] : ["Entrevista", "Finalista"];
+  const est = { filtro: "", buscar: "", datos: null };
+  const franja = h("div", { class: "franja-etapas" });
+  const tabla = h("div", { class: "scroll", style: { flex: 1 } }, skTabla());
+  const busca = h("input", { placeholder: "Buscar candidato…" });
+  const total = h("div", { class: "total" });
+  const hoy = new Date().toISOString().slice(0, 10);
+  const pagina = h("div", { class: "pagina" },
+    cabecera(m.titulo, pruebas ? "Candidatos en la prueba de habilidades: se quedan aquí hasta tener una nota" : "Candidatos con entrevista: fecha y hora agendadas",
+      h("button", { class: "btn fan", onclick: () => pagina.refrescar() }, "Actualizar")),
+    franja, h("div", { class: "tarjeta", style: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } }, h("div", { class: "barra" }, busca, total), tabla));
+  const filtros = pruebas ? [["", "Todos"], ["sin", "Sin nota"], ["con", "Con nota"]] : [["", "Todos"], ["hoy", "Hoy"], ["prox", "Próximas"], ["sin", "Sin fecha"]];
+  const pasa = (f) => {
+    if (est.filtro === "sin") return pruebas ? !f.hechas : !f.fecha_entrevista;
+    if (est.filtro === "con") return f.hechas > 0;
+    if (est.filtro === "hoy") return f.fecha_entrevista === hoy;
+    if (est.filtro === "prox") return f.fecha_entrevista && f.fecha_entrevista > hoy;
+    return true;
+  };
+  async function accion(f, fn) { if (await fn()) await pagina.refrescar(); }
+  function pintar() {
+    const r = est.datos; if (!r) return;
+    const base = r.filas.filter((f) => estados.includes(f.estado));
+    const cuenta = (k) => base.filter((f) => { const a = est.filtro; est.filtro = k; const ok = pasa(f); est.filtro = a; return ok; }).length;
+    franja.replaceChildren(...filtros.map(([k, t]) => h("div", { class: "etapa" + (est.filtro === k ? " sel" : ""), onclick: () => { est.filtro = k; pintar(); } }, h("b", {}, cuenta(k)), h("small", {}, t))));
+    const q = est.buscar.trim().toLowerCase();
+    let filas = base.filter(pasa).filter((f) => !q || f.nombre.toLowerCase().includes(q));
+    filas = pruebas ? filas.sort((a, b) => (a.hechas ? 1 : 0) - (b.hechas ? 1 : 0) || (a.fecha_prueba || "9").localeCompare(b.fecha_prueba || "9") || a.nombre.localeCompare(b.nombre))
+      : filas.sort((a, b) => (a.fecha_entrevista || "9").localeCompare(b.fecha_entrevista || "9") || (a.hora_entrevista || "").localeCompare(b.hora_entrevista || ""));
+    total.textContent = `${filas.length} de ${base.length}`;
+    if (!base.length) { tabla.replaceChildren(h("div", { class: "vacio" }, h("p", {}, pruebas ? "Nadie está en la prueba de habilidades." : "Nadie está en entrevista."), h("p", { class: "tenue" }, pruebas ? "Los candidatos nuevos aparecen aquí hasta que se pasan a entrevista o se descartan." : "Pasa un candidato a entrevista desde Pruebas o Candidatos: se te pedirá la fecha y la hora."))); return; }
+    if (!filas.length) { tabla.replaceChildren(sinFilas("Nadie coincide con el filtro.")); return; }
+    const nombre = (f) => h("td", {}, h("b", {}, f.nombre), h("small", { class: "sub-nombre" }, f.puesto));
+    const cab = pruebas ? ["Candidato", "Prueba agendada", "Notas", "Resultado", "Estado", ""] : ["Candidato", "Entrevista", "Resultado", "Estado", ""];
+    const fila = (f) => pruebas
+      ? h("tr", { class: "fila-nueva" }, nombre(f), h("td", {}, [fmtF(f.fecha_prueba).slice(0, 5), fmtH(f.horario_prueba)].filter(Boolean).join(" · ") || h("span", { class: "tenue" }, "—")),
+        h("td", {}, f.hechas ? `${f.hechas} de ${cfg.pruebas.length} pruebas` : h("span", { class: "tenue" }, "Sin evaluar")), h("td", {}, chipPct(f.comparable, cfg), f.grupo !== "Pendiente de evaluar" ? " " : "", f.grupo !== "Pendiente de evaluar" ? chip(f.grupo.split(":")[0], claseGrupo(f.grupo)) : null),
+        h("td", {}, chip(f.estado, claseEstado(f.estado))),
+        h("td", { style: { whiteSpace: "nowrap" } }, h("button", { class: "btn pri peq", onclick: () => accion(f, async () => { await abrirEvaluacion(f.id, cfg); return true; }) }, "Evaluar"), " ",
+          h("button", { class: "btn sec peq", title: f.hechas ? "" : "Primero necesita una nota", onclick: () => accion(f, () => moverEstado(f, "Entrevista", cfg)) }, "Pasar a entrevista"), " ",
+          h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF"), " ", h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Descartado", cfg)) }, "Descartar")))
+      : h("tr", { class: "fila-nueva" + (f.fecha_entrevista === hoy ? " cumple-hoy" : "") }, nombre(f),
+        h("td", {}, f.fecha_entrevista ? [fmtF(f.fecha_entrevista), fmtH(f.hora_entrevista)].filter(Boolean).join(" · ") : h("span", { class: "tenue" }, "Sin fecha"), " ", f.fecha_entrevista === hoy ? chip("Hoy", "av") : null, chipReag(f.reagendas.entrevistas, "entrevista")),
+        h("td", {}, chipPct(f.comparable, cfg)), h("td", {}, chip(f.estado, claseEstado(f.estado))),
+        h("td", { style: { whiteSpace: "nowrap" } }, h("button", { class: "btn pri peq", onclick: () => accion(f, () => moverEstado(f, "Entrevista", cfg)) }, f.fecha_entrevista ? "Reagendar" : "Agendar"), " ",
+          f.estado === "Entrevista" ? h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Finalista", cfg)) }, "Finalista") : null, f.estado === "Entrevista" ? " " : null,
+          h("button", { class: "btn sec peq", onclick: () => accion(f, async () => { await abrirEvaluacion(f.id, cfg); return true; }) }, "Evaluar"), " ",
+          h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF")));
+    tabla.replaceChildren(h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, cab.map((c) => h("th", {}, c)))), h("tbody", {}, filas.map(fila))));
+  }
+  pagina.refrescar = async () => { if (!est.datos) tabla.replaceChildren(skTabla()); const r = await intentar(() => llamar("candidatos", "", "", "")); if (!r) return; est.datos = r; pintar(); ctx.insignias && ctx.insignias(); };
+  busca.addEventListener("input", debounce(() => { est.buscar = busca.value; pintar(); }));
   return pagina;
 }

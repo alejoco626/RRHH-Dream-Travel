@@ -174,6 +174,8 @@ COLUMNAS = {
 MODULOS = {
     "resumen": dict(titulo="Resumen", grupo="", tipo="resumen"),
     "candidatos": dict(grupo="Reclutamiento", titulo="Candidatos", tipo="candidatos"),
+    "etapa_pruebas": dict(grupo="Reclutamiento", titulo="Pruebas", tipo="etapa", etapa="pruebas"),
+    "etapa_entrevistas": dict(grupo="Reclutamiento", titulo="Entrevistas", tipo="etapa", etapa="entrevistas"),
     "reagendas": dict(grupo="Reclutamiento", titulo="Reagendas", tipo="reagendas"),
     "matriz": dict(grupo="Reclutamiento", titulo="Matriz y ranking", tipo="matriz"),
     "programacion": dict(grupo="Reclutamiento", titulo="Programación", tipo="programacion"),
@@ -440,6 +442,8 @@ class Api:
                 continue  # el flujo anterior queda oculto mientras no tenga datos
             item = {"clave": clave, "titulo": m["titulo"], "grupo": m["grupo"],
                     "tipo": m.get("tipo", "crud"), "sub": m.get("sub", "")}
+            if "etapa" in m:
+                item["etapa"] = m["etapa"]
             if "tabla" in m:
                 item.update(tabla=m["tabla"], formulario=m.get("formulario", True),
                             acciones=[dict(id=a, texto=t, tipo=k) for a, t, k in m.get("acciones", [])],
@@ -1670,7 +1674,9 @@ class Api:
         return True
 
     @seguro
-    def candidato_estado(self, id_registro, estado, motivo=""):
+    def candidato_estado(self, id_registro, estado, motivo="", fecha_entrevista="", hora_entrevista=""):
+        """Mueve al candidato de etapa. Reglas: pasar a Entrevista o Finalista exige que ya tenga una nota
+        (si viene de Nuevo o En evaluación) y pasar a Entrevista exige fecha y hora de la entrevista."""
         c = bd.obtener("candidatos", id_registro)
         if c is None:
             raise ValueError("El candidato ya no existe.")
@@ -1678,10 +1684,58 @@ class Api:
         if not estado:
             raise ValueError("Estado no válido.")
         datos = {"estado": estado, "motivo": (motivo or "").strip() if estado in sel.CERRADOS else ""}
+        avisos = []
         if estado in ("Entrevista", "Finalista", "Contratado"):
             datos["ronda"] = "Segunda"
+        if estado in ("Entrevista", "Finalista") and c["estado"] in ("Nuevo", "En evaluación"):
+            if sel.resumen_evaluacion(c.get("evaluacion"))["hechas"] == 0:
+                raise ValueError(f"{c['nombre']} todavía no tiene ninguna nota. Primero usa «Evaluar»; "
+                                 f"mientras tanto se queda en {c['estado']}.")
+        if estado == "Entrevista":
+            fecha = sel.fecha_normal(fecha_entrevista) if fecha_entrevista else c.get("fecha_entrevista")
+            if fecha_entrevista and not fecha:
+                raise ValueError("Revisa la fecha de la entrevista: usa día/mes/año.")
+            hora = sel.hora_normal(hora_entrevista) if hora_entrevista else c.get("hora_entrevista")
+            if hora_entrevista and not hora:
+                raise ValueError("Revisa la hora de la entrevista (por ejemplo 15:00).")
+            if not fecha or not hora:
+                raise ValueError("Indica la fecha y la hora de la entrevista.")
+            datos["fecha_entrevista"], datos["hora_entrevista"] = fecha, hora
+            otros = [x for x in bd.listar("candidatos") if x["id"] != id_registro]
+            n, cap = sel.cupo_entrevistas(otros, fecha)
+            if n >= cap:
+                avisos.append(f"Ese día ya hay {n} entrevistas (capacidad {cap}).")
+            cambios = sel.cambios_de_agenda(c, {**c, **datos})
+            bd.guardar("candidatos", datos, id_registro)
+            for tipo, a, b in cambios:
+                bd.agregar_historial(id_registro, tipo, a[0], a[1],
+                                     f"Entrevista agendada para {sel.formato_agenda(a)}; "
+                                     f"se reagendó para {sel.formato_agenda(b)}")
+            return {"avisos": avisos}
         bd.guardar("candidatos", datos, id_registro)
-        return True
+        return {"avisos": avisos}
+
+    @seguro
+    def candidato_pdf(self, id_registro):
+        """Guarda la hoja de evaluación del candidato como PDF (pruebas, punteos, porcentajes y comentario)."""
+        c = bd.obtener("candidatos", id_registro)
+        if c is None:
+            raise ValueError("El candidato ya no existe.")
+        ua, ub = self._umbrales()
+        _, filas = self._matriz_filas()
+        fila = next((f for f in filas if f["id"] == id_registro), None)
+        ruta = self._dialogo("guardar", nombre=f"Evaluacion_{documentos._nombre_seguro(c['nombre'])}.pdf",
+                             tipos=("Documento PDF (*.pdf)",))
+        if not ruta:
+            return None
+        if not ruta.lower().endswith(".pdf"):
+            ruta += ".pdf"
+        import pdf_candidato
+        try:
+            pdf_candidato.construir(ruta, c, ev.desde_texto(c.get("evaluacion")), fila, ua, ub)
+        except OSError as e:
+            raise ValueError(f"No se pudo guardar el PDF: {e}") from None
+        return {"mensaje": "PDF guardado.", "ruta": ruta}
 
     @seguro
     def evaluacion_obtener(self, id_registro):
@@ -1691,6 +1745,7 @@ class Api:
         return {"id": id_registro, "nombre": c["nombre"], "puesto": c.get("puesto") or "",
                 "detalle": ev.desde_texto(c.get("evaluacion")),
                 "observaciones": c.get("observaciones") or "",
+                "fecha_entrevista": c.get("fecha_entrevista") or "", "hora_entrevista": c.get("hora_entrevista") or "",
                 "recomendacion": c.get("recomendacion") or "", "lectura": c.get("lectura") or ""}
 
     @seguro

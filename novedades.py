@@ -16,6 +16,17 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.9": {
+        "nuevo": [
+            "Candidatos ahora muestra a todos, sin excepciones (filtro «Todos» por defecto)",
+            "Nuevas vistas Pruebas (Nuevo y En evaluación) y Entrevistas (Entrevista y Finalista) con filtros, búsqueda y acciones rápidas",
+            "Al pasar a Entrevista se pide la fecha y la hora, y quedan reflejadas en Candidatos, Entrevistas y el Resumen; reagendar queda en el historial",
+            "Botón PDF por candidato: pruebas evaluadas, punteos, porcentajes y observaciones al final, como la hoja de evaluación del Excel",
+        ],
+        "cambios": [
+            "Un candidato no pasa a Entrevista ni a Finalista hasta tener al menos una nota; mientras tanto se queda en Pruebas",
+        ],
+    },
     "1.4.8": {
         "nuevo": [
             "Documentos → Contratos: crea el contrato de confidencialidad y no competencia con los datos de cada trabajador (el nombre se repite solo en todo el texto y el DPI se escribe también en letras)",

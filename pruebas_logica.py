@@ -1313,7 +1313,8 @@ class PruebasSeleccion(PruebasBase):
         self.assertEqual(bd.obtener("candidatos", i)["estado"], "En evaluación")  # pasó solo
         e["detalle"]["secciones"][0]["criterios"][0]["calificacion"] = 9
         self.assertIn("entre 0 y 5", a.evaluacion_guardar(i, e["detalle"])["error"])
-        a.candidato_estado(i, "Entrevista")
+        self.assertIn("fecha y la hora", a.candidato_estado(i, "Entrevista")["error"])  # pide la fecha
+        a.candidato_estado(i, "Entrevista", "", "10/12/2026", "15:00")
         self.assertEqual(bd.obtener("candidatos", i)["ronda"], "Segunda")
         a.candidato_estado(i, "Descartado", "no encaja")
         self.assertEqual(bd.obtener("candidatos", i)["motivo"], "no encaja")
@@ -1526,6 +1527,74 @@ class PruebasContratos(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             self.c.generar("confidencialidad", self.DATOS)
         self.assertIn("Configuración", str(e.exception))
+
+
+class PruebasEtapas(unittest.TestCase):
+    """Reglas de etapa: sin nota no pasa a entrevista; con nota pide fecha y hora; PDF por candidato."""
+
+    def setUp(self):
+        if os.path.exists(bd.RUTA_DB):
+            os.remove(bd.RUTA_DB)
+        bd.crear_tablas()
+        self.a = api.Api()
+        r = self.a.candidato_guardar(None, {"nombre": "Prueba Etapa", "puesto": "Otro", "fuente": "Otro",
+                                            "asistencia": "Confirmada"})
+        self.id = r["datos"]["id"]
+
+    def tearDown(self):
+        if os.path.exists(bd.RUTA_DB):
+            os.remove(bd.RUTA_DB)
+
+    def _evaluar(self, nota=5):
+        det = api.ev.vacio()
+        for sec in det["secciones"][:3]:
+            for c in sec["criterios"]:
+                c["calificacion"] = nota
+        return self.a.evaluacion_guardar(self.id, det, "Muy bien", "", "", False)
+
+    def estado(self):
+        return bd.obtener("candidatos", self.id)["estado"]
+
+    def test_sin_nota_no_pasa_a_entrevista(self):
+        r = self.a.candidato_estado(self.id, "Entrevista", "", "10/12/2026", "15:00")
+        self.assertFalse(r["ok"])
+        self.assertIn("Evaluar", r["error"])
+        self.assertEqual(self.estado(), "Nuevo")
+
+    def test_evaluar_lo_deja_en_evaluacion_y_luego_pide_fecha(self):
+        self._evaluar()
+        self.assertEqual(self.estado(), "En evaluación")
+        r = self.a.candidato_estado(self.id, "Entrevista")
+        self.assertFalse(r["ok"])
+        self.assertIn("fecha y la hora", r["error"])
+        self.assertEqual(self.estado(), "En evaluación")
+        for fecha, hora in (("32/13/2026", "15:00"), ("10/12/2026", "99:99")):
+            self.assertFalse(self.a.candidato_estado(self.id, "Entrevista", "", fecha, hora)["ok"])
+        r = self.a.candidato_estado(self.id, "Entrevista", "", "10/12/2026", "15:00")
+        self.assertTrue(r["ok"])
+        c = bd.obtener("candidatos", self.id)
+        self.assertEqual((c["estado"], c["fecha_entrevista"], c["hora_entrevista"]),
+                         ("Entrevista", "2026-12-10", "15:00"))
+
+    def test_reagendar_entrevista_queda_en_historial(self):
+        self._evaluar()
+        self.a.candidato_estado(self.id, "Entrevista", "", "10/12/2026", "15:00")
+        self.a.candidato_estado(self.id, "Entrevista", "", "11/12/2026", "16:00")
+        self.assertEqual(bd.contar_reagendas().get(self.id, (0, 0))[1], 1)
+
+    def test_descartar_siempre_se_puede(self):
+        self.assertTrue(self.a.candidato_estado(self.id, "Descartado", "Declinó")["ok"])
+        self.assertEqual(self.estado(), "Descartado")
+
+    def test_pdf_del_candidato(self):
+        self._evaluar()
+        ruta = os.path.join(os.path.dirname(bd.RUTA_DB), "eval_prueba.pdf")
+        self.a._dialogos = lambda tipo, **kw: ruta
+        r = self.a.candidato_pdf(self.id)
+        self.assertTrue(r["ok"], r)
+        with open(ruta, "rb") as f:
+            self.assertEqual(f.read(5), b"%PDF-")
+        os.remove(ruta)
 
 
 if __name__ == "__main__":

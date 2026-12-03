@@ -2,3 +2,4 @@ python-docx
 openpyxl
 pillow
 pywebview
+reportlab
