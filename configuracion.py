@@ -4,6 +4,7 @@ import json
 import base_datos as bd
 import documentos
 import ausencias
+import contratos
 import evaluacion
 import logica
 import ranking
@@ -33,6 +34,7 @@ def _estado():
         "ciudad": documentos.CIUDAD,
         "dias_cumpleanos": PARAMETROS["dias_cumpleanos"],
         "avisos_cumpleanos": list(PARAMETROS["avisos_cumpleanos"]),
+        "contrato": dict(contratos.CONTRATO),
         "sel_fuentes": list(sel.FUENTES),
         "sel_puestos": list(sel.PUESTOS),
         "sel_responsables": list(sel.RESPONSABLES),
@@ -151,6 +153,10 @@ def aplicar(datos):
     dias = datos.get("dias_cumpleanos")
     if isinstance(dias, int) and not isinstance(dias, bool) and 1 <= dias <= 365:
         PARAMETROS["dias_cumpleanos"] = dias
+    if isinstance(datos.get("contrato"), dict):
+        for k in contratos.CONTRATO:
+            if isinstance(datos["contrato"].get(k), str):
+                contratos.CONTRATO[k] = datos["contrato"][k].strip()
     avisos = datos.get("avisos_cumpleanos")
     if isinstance(avisos, list) and avisos and all(isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= 30 for x in avisos):
         PARAMETROS["avisos_cumpleanos"] = sorted(set(avisos), reverse=True)

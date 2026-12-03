@@ -184,6 +184,80 @@ def cumple_info(nacimiento, hoy=None):
     return {"proximo": proximo, "dias": dias, "anios": anios if 10 <= anios <= 110 else None}
 
 
+_UNIDADES = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
+             "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho",
+             "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro",
+             "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"]
+_DECENAS = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"]
+_CENTENAS = ["", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos", "seiscientos",
+             "setecientos", "ochocientos", "novecientos"]
+
+
+def _letras_999(n):
+    if n == 100:
+        return "cien"
+    c, resto = divmod(n, 100)
+    partes = [_CENTENAS[c]] if c else []
+    if resto:
+        if resto < 30:
+            partes.append(_UNIDADES[resto])
+        else:
+            d, u = divmod(resto, 10)
+            partes.append(_DECENAS[d] + (f" y {_UNIDADES[u]}" if u else ""))
+    return " ".join(partes)
+
+
+def a_letras(n):
+    """Número entero (0 a 999 999) en letras: 2026 → «dos mil veintiséis»."""
+    n = int(n)
+    if not 0 <= n <= 999999:
+        raise ValueError("El número debe estar entre 0 y 999 999.")
+    if n == 0:
+        return "cero"
+    miles, resto = divmod(n, 1000)
+    partes = []
+    if miles:
+        if miles == 1:
+            partes.append("mil")
+        else:
+            texto = _letras_999(miles)
+            texto = re.sub(r"\buno$", "un", texto)
+            texto = re.sub(r"\bveintiuno$", "veintiún", texto)
+            partes.append(texto + " mil")
+    if resto:
+        partes.append(_letras_999(resto))
+    return " ".join(partes)
+
+
+def dpi_en_letras(dpi, estilo="minuscula"):
+    """DPI de 13 dígitos en letras, por grupos 4-5-4. «minuscula»: «… espacio …»; «mayuscula»: «… GUION …»."""
+    digitos = re.sub(r"\D", "", str(dpi or ""))
+    if len(digitos) != 13:
+        raise ValueError("El DPI debe tener 13 dígitos.")
+    grupos = []
+    for g in (digitos[:4], digitos[4:9], digitos[9:]):
+        ceros = len(g) - len(g.lstrip("0"))
+        resto = int(g)
+        texto = " ".join(["cero"] * min(ceros, len(g) if resto == 0 else ceros))
+        if resto:
+            texto = (texto + " " if texto else "") + a_letras(resto)
+        grupos.append(texto)
+    if estilo == "mayuscula":
+        return " GUION ".join(grupos).upper()
+    return " espacio ".join(grupos)
+
+
+def dpi_con_formato(dpi, separado=False):
+    digitos = re.sub(r"\D", "", str(dpi or ""))
+    return f"{digitos[:4]} {digitos[4:9]} {digitos[9:]}" if separado else digitos
+
+
+def fecha_en_letras(f):
+    """24 de septiembre del año dos mil veintiséis."""
+    f = parsear_fecha(f)
+    return f"{f.day} de {MESES[f.month - 1]} del año {a_letras(f.year)}"
+
+
 def parsear_hora(texto):
     if texto is None:
         return None

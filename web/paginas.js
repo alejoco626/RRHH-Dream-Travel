@@ -156,6 +156,13 @@ async function paginaConfiguracion(ctx) {
     return tarjeta("Documentos y avisos", h("div", {}, campo("Nombre de la empresa (encabezado)", c.empresa), campo("Área o departamento (encabezado)", c.area), campo("Ciudad que aparece en la fecha de los documentos", c.ciudad), campo("Mostrar cumpleaños próximos en el Resumen (días hacia adelante)", c.dias), campo("Avisar cumpleaños con estos días de anticipación (separados por comas)", c.avisos), campo("Escala de calificación de la ficha (texto de ayuda)", c.escala),
       h("button", { class: "btn pri", onclick: async () => { const r = await intentar(() => llamar("config_guardar", { ...cfg, empresa: c.empresa.value, area: c.area.value, ciudad: c.ciudad.value, dias_cumpleanos: c.dias.value, avisos_cumpleanos: c.avisos.value, escala: c.escala.value }, [])); if (r) { cfg = r; toast("Datos guardados."); } } }, "Guardar cambios")), { color: "c2", nota: "Aparecen en el encabezado de los documentos y en el Resumen." });
   }
+  function editorContratos() {
+    const ETQ = { rep_nombre: "Representante legal: nombre completo (en mayúsculas)", rep_edad_letras: "Representante legal: edad en letras (por ejemplo: treinta y seis)", rep_estado_civil: "Representante legal: estado civil (soltera, casado…)", rep_nacionalidad: "Representante legal: nacionalidad (guatemalteca…)", rep_sexo: "Representante legal: sexo (femenino o masculino)", rep_profesion: "Representante legal: profesión u oficio", rep_dpi: "Representante legal: DPI (13 dígitos)", rep_cargo: "Cargo con que actúa", rep_acreditacion: "Cómo acredita su calidad (acta de nombramiento y registro mercantil, tal como va en el contrato)", direccion_empresa: "Dirección de la empresa para notificaciones" };
+    const datos = cfg.contrato || {};
+    const campos = Object.keys(ETQ).map((k) => [k, k === "rep_acreditacion" ? h("textarea", { value: datos[k] || "", rows: 4 }) : h("input", { value: datos[k] || "" })]);
+    return tarjeta("Datos para contratos", h("div", {}, ...campos.map(([k, x]) => h("label", { class: "campo", style: { display: "block", marginBottom: "10px" } }, ETQ[k], h("span", { class: "x" }, x))),
+      h("button", { class: "btn pri", onclick: async () => { const contrato = {}; campos.forEach(([k, x]) => { contrato[k] = x.value; }); const r = await intentar(() => llamar("config_guardar", { ...cfg, contrato }, [])); if (r) { cfg = r; toast("Datos para contratos guardados."); } } }, "Guardar cambios")), { color: "c3", nota: "Se guardan solo en este equipo y se usan al crear contratos (Documentos → Contratos)." });
+  }
   function editorSeleccion() {
     const num = (v, min, max, w) => h("input", { value: v, inputMode: "numeric", style: { width: w || "90px" }, "data-min": min, "data-max": max });
     const c = {
@@ -194,7 +201,7 @@ async function paginaConfiguracion(ctx) {
   }
   async function cargar() {
     cfg = await intentar(() => llamar("config_obtener")); if (!cfg) return;
-    cont.replaceChildren(editorSeleccion(), ...LISTAS.map(([k, t, a]) => editorLista(k, t, a)), editorGrupos(), editorDatos(), editorFicha());
+    cont.replaceChildren(editorSeleccion(), ...LISTAS.map(([k, t, a]) => editorLista(k, t, a)), editorGrupos(), editorDatos(), editorContratos(), editorFicha());
   }
   const p = h("div", { class: "pagina" }, cabecera("Configuración", "Listas, datos de documentos y criterios que puedes editar sin tocar el código", h("button", { class: "btn peligro", onclick: async () => { if (!(await confirmar("¿Volver a los valores originales de todas las listas y datos?\nLos registros ya guardados no se modifican.", "Restablecer", true, "Restablecer"))) return; const r = await intentar(() => llamar("config_restablecer")); if (r) { toast("Valores originales restablecidos."); await cargar(); ctx.listas = await llamar("listas"); ctx.refrescarListas(); } } }, "Restablecer valores originales")),
     h("div", { class: "scroll", style: { flex: 1, paddingRight: "6px" } }, cont));
@@ -265,5 +272,58 @@ async function paginaCumpleanos(m, ctx) {
   };
   busca.addEventListener("input", debounce(() => { est.buscar = busca.value; pintar(); }));
   agrupa.addEventListener("change", () => { est.porMes = agrupa.checked; pintar(); });
+  return pagina;
+}
+
+/* ============================ CONTRATOS ============================ */
+async function paginaContratos(m, ctx) {
+  const est = { info: null, tab: "confidencialidad" };
+  const cuerpo = h("div", { class: "scroll", style: { flex: 1, paddingBottom: "20px" } }, h("div", { class: "tarjeta" }, esqueleto(8)));
+  const tabs = h("div", { class: "tabs", style: { marginBottom: "12px" } });
+  const hoyTexto = (iso) => { const [a, mm, d] = iso.split("-"); return `${d}/${mm}/${a}`; };
+  function pintarTabs() {
+    tabs.replaceChildren(...[["confidencialidad", "Confidencialidad y no competencia"], ["laborales", "Contratos laborales"]].map(([k, t]) => h("button", { class: "tab" + (est.tab === k ? " on" : ""), onclick: () => { est.tab = k; pintarTabs(); pintar(); } }, t)));
+  }
+  function formulario(def) {
+    const ctl = {};
+    const sel = (opciones, v) => h("select", {}, opciones.map((o) => h("option", { value: o, selected: o === v }, o.charAt(0).toUpperCase() + o.slice(1))));
+    def.campos.forEach((c) => {
+      let x;
+      if (c.tipo === "empleado") {
+        x = h("select", {}, h("option", { value: "" }, "— Escribir a mano —"), est.info.empleados.map((e) => h("option", { value: e.id }, e.nombre)));
+        x.addEventListener("change", () => { const e = est.info.empleados.find((y) => String(y.id) === x.value); if (e) { ctl.nombre.value = e.nombre; ctl.nombre.dispatchEvent(new Event("input")); } });
+      } else if (c.tipo === "lista") x = sel(c.opciones, c.defecto);
+      else if (c.tipo === "fecha") { x = h("input", { value: c.defecto === "hoy" ? hoyTexto(est.info.hoy) : "" }); mascaraFecha(x); }
+      else if (c.tipo === "dpi") { x = h("input", { inputMode: "numeric", maxLength: 17, placeholder: "13 dígitos" }); x.addEventListener("input", () => { x.value = x.value.replace(/[^\d ]/g, ""); }); }
+      else if (c.tipo === "numero") x = h("input", { inputMode: "numeric", maxLength: 2 });
+      else x = h("input", { value: c.defecto || "" });
+      ctl[c.clave] = x;
+    });
+    const grande = new Set(["profesion", "domicilio", "direccion_notificacion", "nombre"]);
+    const rejilla = h("div", { class: "rejilla" }, def.campos.map((c) => h("label", { class: "campo" + (grande.has(c.clave) ? " completo" : "") }, c.etiqueta + (c.requerido ? " *" : ""), h("span", { class: "x" }, ctl[c.clave]))));
+    const crear = h("button", { class: "btn pri", onclick: async () => {
+      const datos = {}; def.campos.forEach((c) => { if (c.tipo !== "empleado") datos[c.clave] = ctl[c.clave].value; });
+      crear.disabled = true; const r = await intentar(() => llamar("contrato_generar", def.clave, datos)); crear.disabled = false;
+      if (r) { toast(r.mensaje); ctx.ir("documentos", { ruta: r.documento }); }
+    } }, "Crear contrato");
+    return h("div", {}, rejilla, h("div", { style: { display: "flex", gap: "8px", marginTop: "14px", alignItems: "center" } }, crear, h("span", { class: "tenue" }, "Se abre en Vista previa para revisarlo antes de imprimir. * obligatorio")));
+  }
+  function pintar() {
+    const info = est.info; if (!info) return;
+    if (est.tab === "confidencialidad") {
+      const def = info.contratos.find((c) => c.clave === "confidencialidad");
+      const aviso = info.faltan.length ? h("div", { class: "aviso-reag excedido", style: { marginBottom: "12px" } }, h("b", {}, "Faltan datos de la empresa y del representante legal. "), "Se guardan una sola vez en Configuración → «Datos para contratos». ", h("button", { class: "btn sec peq", onclick: () => ctx.ir("configuracion") }, "Ir a Configuración")) : null;
+      cuerpo.replaceChildren(h("div", { class: "tarjeta" }, h("div", { class: "franja" }), h("div", { class: "tit" }, h("h3", {}, "Contrato de confidencialidad y no competencia")),
+        h("div", { class: "nota" }, "Las cláusulas son las del contrato aprobado. Aquí llenas los datos del trabajador; el nombre aparece en todo el texto y el DPI se escribe también en letras."),
+        h("div", { class: "int" }, aviso, formulario(def))));
+    } else {
+      cuerpo.replaceChildren(h("div", { class: "tarjeta" }, h("div", { class: "franja" }), h("div", { class: "tit" }, h("h3", {}, "Contratos laborales")),
+        h("div", { class: "nota" }, "Cada departamento tendrá su propia plantilla. Cuando se agregue una, aparecerá aquí lista para llenar con los datos de la persona."),
+        h("div", { class: "int" }, h("div", { class: "franja-etapas" }, info.laborales.map((l) => h("div", { class: "etapa" }, h("b", { style: { fontSize: "14px" } }, l.departamento), h("small", {}, l.listo ? "Plantilla lista" : "Sin plantilla todavía")))))));
+    }
+  }
+  const pagina = h("div", { class: "pagina" }, cabecera(m.titulo, "Contratos listos para imprimir y firmar, con los datos de cada persona"), tabs, cuerpo);
+  pagina.refrescar = async () => { const r = await intentar(() => llamar("contratos_info")); if (!r) return; est.info = r; pintarTabs(); pintar(); };
+  pintarTabs();
   return pagina;
 }

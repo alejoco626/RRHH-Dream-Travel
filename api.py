@@ -23,6 +23,7 @@ import agenda
 import ausencias
 import base_datos as bd
 import configuracion
+import contratos
 import datos_json
 import documentos
 import evaluacion as ev
@@ -218,6 +219,7 @@ MODULOS = {
                       sub="Faltas, permisos e incapacidades, desde que se reportan hasta su cierre",
                       acciones=[("avanzar_ausencia", "Siguiente etapa", "sec")]),
     "documentos": dict(grupo="Documentos", titulo="Vista previa", tipo="documentos"),
+    "contratos": dict(grupo="Documentos", titulo="Contratos", tipo="contratos"),
     "pendientes": dict(grupo="Documentos", titulo="Pendientes de completar", tipo="pendientes"),
     "respaldos": dict(grupo="Sistema", titulo="Respaldos", tipo="respaldos"),
     "configuracion": dict(grupo="Sistema", titulo="Configuración", tipo="configuracion"),
@@ -1181,6 +1183,22 @@ class Api:
         self._abrir_ruta(ruta)
         return True
 
+    # ------------------------------------------------------------------ contratos
+    @seguro
+    def contratos_info(self):
+        return {"contratos": [{"clave": k, "titulo": v["titulo"], "campos": v["campos"]}
+                              for k, v in contratos.CONTRATOS.items()],
+                "laborales": [{"departamento": d, "listo": False} for d in configuracion.DEPARTAMENTOS],
+                "faltan": contratos.faltan_datos_representante(),
+                "empleados": [{"id": e["id"], "nombre": e["nombre_completo"], "puesto": e.get("puesto") or "",
+                               "departamento": e.get("departamento") or ""} for e in bd.listar("empleados")],
+                "hoy": date.today().isoformat()}
+
+    @seguro
+    def contrato_generar(self, clave, datos):
+        ruta = contratos.generar(clave, datos or {})
+        return {"mensaje": "Contrato creado.", "documento": ruta}
+
     # ------------------------------------------------------------------ configuración
     @seguro
     def config_obtener(self):
@@ -1205,6 +1223,14 @@ class Api:
         estado["dias_cumpleanos"] = dias
         if "avisos_cumpleanos" in estado:
             estado["avisos_cumpleanos"] = _leer_dias_aviso(estado["avisos_cumpleanos"])
+        if "contrato" in estado:
+            datos_c = estado["contrato"]
+            if not isinstance(datos_c, dict):
+                raise ValueError("Los datos para contratos no son válidos.")
+            datos_c = {k: str(datos_c.get(k, "")).strip() for k in contratos.CONTRATO}
+            if datos_c["rep_dpi"] and len(re.sub(r"\D", "", datos_c["rep_dpi"])) != 13:
+                raise ValueError("El DPI del representante legal debe tener 13 dígitos.")
+            estado["contrato"] = datos_c
         for c in ("empresa", "area", "ciudad", "escala"):
             if not str(estado.get(c, "")).strip():
                 raise ValueError("Completa la empresa, el área, la ciudad y la escala.")

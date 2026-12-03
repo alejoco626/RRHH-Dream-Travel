@@ -1457,5 +1457,76 @@ class PruebasCumpleanos(unittest.TestCase):
                 os.remove(bd.RUTA_DB)
 
 
+class PruebasContratos(unittest.TestCase):
+    """Números en letras, DPI y generación del contrato de confidencialidad desde su plantilla."""
+
+    DATOS = dict(nombre="Ana Sofía Pérez Gómez", genero="femenino", edad="25", estado_civil="soltero",
+                 nacionalidad="guatemalteco", profesion="Perito contador",
+                 domicilio="3 avenida 4-5 zona 1, Mixco", dpi="2000 12345 0108", fecha="24/09/2026")
+
+    def setUp(self):
+        import contratos
+        self.c = contratos
+        self.antes = dict(contratos.CONTRATO)
+        contratos.CONTRATO.update(rep_nombre="LUCÍA MARTÍNEZ PÉREZ", rep_edad_letras="cuarenta y dos",
+                                  rep_estado_civil="casada", rep_nacionalidad="guatemalteca",
+                                  rep_sexo="femenino", rep_profesion="ejecutiva", rep_dpi="1234567890101",
+                                  rep_acreditacion="el acta notarial de prueba")
+
+    def tearDown(self):
+        self.c.CONTRATO.clear()
+        self.c.CONTRATO.update(self.antes)
+
+    def test_numeros_en_letras(self):
+        for n, t in ((0, "cero"), (21, "veintiuno"), (100, "cien"), (1000, "mil"), (2026, "dos mil veintiséis"),
+                     (21000, "veintiún mil"), (63179, "sesenta y tres mil ciento setenta y nueve")):
+            self.assertEqual(logica.a_letras(n), t)
+        with self.assertRaises(ValueError):
+            logica.a_letras(1000000)
+
+    def test_dpi_y_fecha_en_letras(self):
+        self.assertEqual(logica.dpi_en_letras("2484 63179 0101"),
+                         "dos mil cuatrocientos ochenta y cuatro espacio sesenta y tres mil ciento setenta "
+                         "y nueve espacio cero ciento uno")
+        self.assertTrue(logica.dpi_en_letras("2000123450108", "mayuscula").endswith("GUION CERO CIENTO OCHO"))
+        with self.assertRaises(ValueError):
+            logica.dpi_en_letras("123")
+        self.assertEqual(logica.fecha_en_letras("2026-09-24"), "24 de septiembre del año dos mil veintiséis")
+
+    def test_reemplazo_entre_runs(self):
+        import docx
+        d = docx.Document()
+        p = d.add_paragraph()
+        for t in ("Yo, {{NO", "MBRE}} y ", "{{NOMBRE}}", " fin"):
+            p.add_run(t)
+        self.c.reemplazar_en_parrafo(p, self.c.MARCADOR, lambda m: "ANA")
+        self.assertEqual(p.text, "Yo, ANA y ANA fin")
+
+    def test_genera_contrato_sin_marcadores_ni_datos_ajenos(self):
+        import docx
+        ruta = self.c.generar("confidencialidad", self.DATOS)
+        texto = "\n".join(p.text for p in docx.Document(ruta).paragraphs)
+        self.assertNotIn("{{", texto)
+        self.assertEqual(texto.count("ANA SOFÍA PÉREZ GÓMEZ"), texto.upper().count("ANA SOFÍA PÉREZ GÓMEZ"))
+        self.assertIn("soltera, guatemalteca", texto)
+        self.assertIn("contratada", texto)
+        self.assertIn("DOS MIL GUION DOCE MIL TRESCIENTOS CUARENTA Y CINCO GUION CERO CIENTO OCHO (2000123450108)", texto)
+        self.assertIn("24 de septiembre del año dos mil veintiséis", texto)
+        self.assertIn("1234 56789 0101", texto)
+        self.assertNotIn("MARIO", texto.upper())
+        self.assertTrue(os.path.basename(ruta).startswith("Contrato_confidencialidad_Ana_Sofia_Perez_Gomez"))
+
+    def test_validaciones(self):
+        for malo, mensaje in (({"edad": "abc"}, "edad"), ({"dpi": "123"}, "13 dígitos"),
+                              ({"fecha": "99/99/2026"}, "fecha"), ({"nombre": " "}, "nombre")):
+            with self.assertRaises(ValueError) as e:
+                self.c.generar("confidencialidad", {**self.DATOS, **malo})
+            self.assertIn(mensaje, str(e.exception))
+        self.c.CONTRATO["rep_dpi"] = ""
+        with self.assertRaises(ValueError) as e:
+            self.c.generar("confidencialidad", self.DATOS)
+        self.assertIn("Configuración", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

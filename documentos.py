@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import unicodedata
 
 import docx
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
@@ -22,7 +23,8 @@ CARPETA_DOCUMENTOS = os.path.join(bd.CARPETA_DATOS, "documentos")
 
 
 def _nombre_seguro(texto):
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", texto).strip("_")
+    sin_tildes = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", sin_tildes).strip("_")
 
 
 def _abrir_plantilla(nombre):

@@ -16,6 +16,16 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.8": {
+        "nuevo": [
+            "Documentos → Contratos: crea el contrato de confidencialidad y no competencia con los datos de cada trabajador (el nombre se repite solo en todo el texto y el DPI se escribe también en letras)",
+            "Pestaña «Contratos laborales» con un apartado por departamento; cada plantilla aparecerá ahí cuando se agregue",
+            "Configuración → «Datos para contratos»: representante legal y dirección de la empresa, se guardan solo en este equipo",
+        ],
+        "cambios": [
+            "Los nombres de los documentos generados ya no pierden las tildes",
+        ],
+    },
     "1.4.7": {
         "nuevo": [
             "Área de Cumpleaños del personal: lista ordenada por lo que falta, filtros (hoy, 7 días, este mes), vista por mes y personas sin fecha",
