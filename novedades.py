@@ -21,7 +21,7 @@ NOVEDADES = {
             "Candidatos ahora muestra a todos, sin excepciones (filtro «Todos» por defecto)",
             "Nuevas vistas Pruebas (Nuevo y En evaluación) y Entrevistas (Entrevista y Finalista) con filtros, búsqueda y acciones rápidas",
             "Al pasar a Entrevista se pide la fecha y la hora, y quedan reflejadas en Candidatos, Entrevistas y el Resumen; reagendar queda en el historial",
-            "Botón PDF por candidato: pruebas evaluadas, punteos, porcentajes y observaciones al final, como la hoja de evaluación del Excel",
+            "Botón PDF por candidato: pruebas evaluadas, punteos y porcentajes, con franja azul y logo blanco, y un cuadro de observaciones en blanco al final para llenar a mano",
         ],
         "cambios": [
             "Un candidato no pasa a Entrevista ni a Finalista hasta tener al menos una nota; mientras tanto se queda en Pruebas",
