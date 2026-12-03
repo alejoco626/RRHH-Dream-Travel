@@ -1,6 +1,6 @@
 "use strict";
 const ctx = { listas: null, modulos: [], paginas: {}, actual: null, ir: null, insignias: null, refrescarListas: null };
-const ICONOS = { resumen: "▦", candidatos: "☺", matriz: "▥", reagendas: "↻", programacion: "🗓", embudo: "⏷", pruebas: "✎", entrevistas: "☏", ranking: "★", no_aprobados: "⊘", empleados: "☺", amonestaciones: "⚠", vacaciones: "☀", memos: "✉", ausencias: "◔", documentos: "▤", pendientes: "◷", respaldos: "⛁", configuracion: "⚙" };
+const ICONOS = { resumen: "▦", candidatos: "☺", matriz: "▥", reagendas: "↻", cumpleanos: "🎂", programacion: "🗓", embudo: "⏷", pruebas: "✎", entrevistas: "☏", ranking: "★", no_aprobados: "⊘", empleados: "☺", amonestaciones: "⚠", vacaciones: "☀", memos: "✉", ausencias: "◔", documentos: "▤", pendientes: "◷", respaldos: "⛁", configuracion: "⚙" };
 
 async function arrancar() {
   await esperarPuente();
@@ -22,6 +22,7 @@ async function arrancar() {
   await ir("resumen");
   insignias();
   avisarCargaAutomatica();
+  setTimeout(avisarCumpleanos, 900);
   intentar(() => llamar("listo"), true);
   if (ini.novedades) setTimeout(() => mostrarNovedades(ini.novedades), 500);
   if (ini.puede_actualizar) setTimeout(() => buscarActualizacion(ini, true), 2500);
@@ -63,6 +64,7 @@ async function crearPagina(m) {
     case "candidatos": return paginaCandidatos(m, ctx);
     case "matriz": return paginaMatriz(m, ctx);
     case "reagendas": return paginaReagendas(m, ctx);
+    case "cumpleanos": return paginaCumpleanos(m, ctx);
     case "programacion": return paginaProgramacion(m, ctx);
     case "documentos": return paginaDocumentos(ctx);
     case "pendientes": return paginaPendientes(ctx);
@@ -107,10 +109,20 @@ async function avisarCargaAutomatica() {
   if (r.some((x) => x.candidatos || x.programacion)) { ctx.paginas = {}; }
 }
 
+async function avisarCumpleanos() {
+  const r = await intentar(() => llamar("cumpleanos_avisos", true), true);
+  if (!r || !r.mostrar) return;
+  const cont = h("div", { class: "avisos-cumple" }, r.avisos.map((p) => h("div", { class: "aviso-cumple" + (p.dias === 0 ? " hoy" : "") },
+    h("span", { class: "ic" }, p.dias === 0 ? "🎂" : "🎈"),
+    h("span", {}, h("b", {}, p.dias === 0 ? "Hoy cumple años " : p.dias === 1 ? "Mañana cumple años " : `En ${p.dias} días cumple años `), p.nombre, p.anios ? ` (${p.anios} años)` : "", h("small", { class: "tenue" }, ` · ${p.fecha}`)))));
+  const ir = await modal("Cumpleaños cercanos", cont, [{ texto: "Cerrar", valor: false }, { texto: "Ver cumpleaños", tipo: "pri", valor: true }]);
+  if (ir === true) ctx.ir("cumpleanos");
+}
+
 async function insignias() {
   const r = await intentar(() => llamar("insignias"), true); if (!r) return;
   const poner = (k, n) => { const e = $("#ins-" + k); if (e) { e.textContent = n; e.style.display = n ? "" : "none"; } };
-  poner("resumen", r.atrasados); poner("pendientes", r.pendientes);
+  poner("resumen", r.atrasados); poner("pendientes", r.pendientes); poner("cumpleanos", r.cumpleanos);
 }
 
 function mostrarNovedades(n) {

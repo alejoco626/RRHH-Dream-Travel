@@ -52,7 +52,7 @@ CAMPOS = {
         campo("puesto", "Puesto", "opcion", True, ranking.PUESTOS),
         campo("departamento", "Departamento", "opcion", True, configuracion.DEPARTAMENTOS),
         campo("fecha_ingreso", "Fecha de ingreso", "fecha"),
-        campo("fecha_cumpleanos", "Fecha de cumpleaños", "fecha"),
+        campo("fecha_cumpleanos", "Fecha de nacimiento", "fecha"),
         campo("grupo", "Grupo de autorización de vacaciones", "opcion", False,
               configuracion.GRUPOS, completo=True),
     ],
@@ -202,6 +202,7 @@ MODULOS = {
     "empleados": dict(tabla="empleados", grupo="Personal", titulo="Empleados",
                       sub="Nombre, puesto y departamento son obligatorios; lo demás puedes ir "
                           "completándolo"),
+    "cumpleanos": dict(grupo="Personal", titulo="Cumpleaños", tipo="cumpleanos"),
     "amonestaciones": dict(tabla="amonestaciones", grupo="Personal", titulo="Amonestaciones",
                            sub="Cartas de amonestación y su comprobante firmado",
                            acciones=[("crear_carta", "Crear carta (Word)", "sec")]),
@@ -290,6 +291,23 @@ def seguro(funcion):
             registrar_error(traceback.format_exc())
             return {"ok": False, "error": f"Error inesperado: {type(e).__name__}: {e}"}
     return envoltura
+
+
+def _leer_dias_aviso(valor):
+    """«3, 2, 1» (o una lista) → [3, 2, 1]: días de anticipación para avisar un cumpleaños."""
+    mensaje = "Los días de aviso de cumpleaños deben ser números del 1 al 30, separados por comas (por ejemplo 3, 2, 1)."
+    trozos = valor if isinstance(valor, list) else re.split(r"[,;\s]+", str(valor or "").strip())
+    try:
+        dias = [int(str(x).strip()) for x in trozos if str(x).strip() != ""]
+    except ValueError:
+        raise ValueError(mensaje) from None
+    if not dias or any(not 1 <= d <= 30 for d in dias):
+        raise ValueError(mensaje)
+    return sorted(set(dias), reverse=True)
+
+
+def _cuando(dias):
+    return "hoy" if dias == 0 else "mañana" if dias == 1 else f"en {dias} días"
 
 
 def _copiar_adjuntos(archivos, adjuntos, copiadas):
@@ -1184,6 +1202,8 @@ class Api:
         if not 1 <= dias <= 365:
             raise ValueError("Los días de aviso deben ser un número entre 1 y 365.")
         estado["dias_cumpleanos"] = dias
+        if "avisos_cumpleanos" in estado:
+            estado["avisos_cumpleanos"] = _leer_dias_aviso(estado["avisos_cumpleanos"])
         for c in ("empresa", "area", "ciudad", "escala"):
             if not str(estado.get(c, "")).strip():
                 raise ValueError("Completa la empresa, el área, la ciudad y la escala.")
@@ -1371,11 +1391,55 @@ class Api:
         registrar_error(f"Error en la página:\n{str(texto)[:4000]}")
         return True
 
+    # ------------------------------------------------------------------ cumpleaños del personal
+    @staticmethod
+    def _cumpleanos(hoy):
+        """Todo el personal con su próximo cumpleaños; `aviso` marca a quien toca avisar hoy (o ya cumple)."""
+        avisos = configuracion.PARAMETROS["avisos_cumpleanos"]
+        personas, sin_fecha = [], []
+        for e in bd.listar("empleados"):
+            info = logica.cumple_info(e.get("fecha_cumpleanos"), hoy) if e.get("fecha_cumpleanos") else None
+            if info is None:
+                sin_fecha.append({"id": e["id"], "nombre": e["nombre_completo"], "puesto": e.get("puesto") or "",
+                                  "departamento": e.get("departamento") or ""})
+                continue
+            p, d = info["proximo"], info["dias"]
+            personas.append({"id": e["id"], "nombre": e["nombre_completo"], "puesto": e.get("puesto") or "",
+                             "departamento": e.get("departamento") or "", "dia": p.day, "mes": p.month,
+                             "fecha": f"{p.day} de {logica.MESES[p.month - 1]}", "proximo": p.isoformat(),
+                             "dias": d, "cuando": _cuando(d), "anios": info["anios"],
+                             "aviso": d == 0 or d in avisos})
+        personas.sort(key=lambda x: (x["dias"], x["nombre"].lower()))
+        return personas, sin_fecha
+
+    @seguro
+    def cumpleanos_listar(self):
+        hoy = date.today()
+        personas, sin_fecha = self._cumpleanos(hoy)
+        return {"hoy": hoy.isoformat(), "personas": personas, "sin_fecha": sin_fecha,
+                "avisos": configuracion.PARAMETROS["avisos_cumpleanos"],
+                "meses": [m.capitalize() for m in logica.MESES],
+                "kpi": {"hoy": sum(1 for p in personas if p["dias"] == 0),
+                        "semana": sum(1 for p in personas if p["dias"] <= 7),
+                        "mes": sum(1 for p in personas if p["proximo"][:7] == hoy.isoformat()[:7]),
+                        "sin_fecha": len(sin_fecha), "total": len(personas)}}
+
+    @seguro
+    def cumpleanos_avisos(self, marcar=False):
+        """Avisos de hoy (3, 2 y 1 día antes, y el propio día). `mostrar` es verdadero la primera vez en el día."""
+        hoy = date.today().isoformat()
+        avisos = [p for p in self._cumpleanos(date.today())[0] if p["aviso"]]
+        mostrar = bool(avisos) and bd.leer_config("cumple_aviso_fecha", "") != hoy
+        if marcar and mostrar:
+            bd.guardar_config("cumple_aviso_fecha", hoy)
+        return {"avisos": avisos, "mostrar": mostrar}
+
     @seguro
     def insignias(self):
         hoy = date.today()
         datos = agenda.resumen(agenda.elementos(bd.listar("embudo"), bd.listar("pruebas")), hoy)
-        return {"atrasados": len(datos["atrasados"]), "pendientes": len(bd.pendientes())}
+        return {"atrasados": len(datos["atrasados"]), "pendientes": len(bd.pendientes()),
+                "cumpleanos": sum(1 for p in self._cumpleanos(hoy)[0] if p["aviso"])}
 
     @seguro
     def modo(self, nuevo=None):

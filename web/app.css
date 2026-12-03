@@ -284,3 +284,12 @@ table.compacta th{font-size:10.5px;letter-spacing:.3px}
 @media (max-width:1320px){.det{flex-basis:310px}table.compacta .opc{display:none}}
 @media (max-width:1180px){.franja-etapas.embudo-prog{grid-template-columns:repeat(3,1fr)}.det:has(>.vacio){display:none}table.compacta td:first-child{max-width:130px}table.compacta th,table.compacta td{padding-left:5px;padding-right:5px}}
 table.compacta.prog td{max-width:200px}
+/* cumpleaños del personal */
+.avisos-cumple{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.avisos-cumple:empty{display:none;margin:0}
+.aviso-cumple{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:10px;font-size:13px;background:rgba(194,122,10,.12);border-left:3px solid #e0a21a;animation:entra .22s ease-out}
+.aviso-cumple.hoy{background:rgba(27,138,90,.13);border-left-color:var(--ok)}
+.aviso-cumple .ic{font-size:18px}
+tr.cumple-hoy td{background:rgba(27,138,90,.07)}
+tr.sep-mes td{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--sec);background:rgba(120,140,160,.08);padding-top:9px;padding-bottom:9px}
+.barra .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap;cursor:pointer}

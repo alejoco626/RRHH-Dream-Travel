@@ -151,10 +151,10 @@ async function paginaConfiguracion(ctx) {
       const r = await intentar(() => llamar("config_guardar", { ...cfg, grupos }, ren)); if (r) { cfg = r; toast("Grupos guardados."); ctx.listas = await llamar("listas"); } } }, "Guardar"))), { color: "c3", nota: "Quién autoriza las vacaciones de cada grupo." });
   }
   function editorDatos() {
-    const c = { empresa: h("input", { value: cfg.empresa }), area: h("input", { value: cfg.area }), ciudad: h("input", { value: cfg.ciudad }), dias: h("input", { value: cfg.dias_cumpleanos, inputMode: "numeric" }), escala: h("textarea", { value: cfg.escala }) };
+    const c = { empresa: h("input", { value: cfg.empresa }), area: h("input", { value: cfg.area }), ciudad: h("input", { value: cfg.ciudad }), dias: h("input", { value: cfg.dias_cumpleanos, inputMode: "numeric" }), avisos: h("input", { value: (cfg.avisos_cumpleanos || [3, 2, 1]).join(", ") }), escala: h("textarea", { value: cfg.escala }) };
     const campo = (t, x) => h("label", { class: "campo", style: { display: "block", marginBottom: "10px" } }, t, h("span", { class: "x" }, x));
-    return tarjeta("Documentos y avisos", h("div", {}, campo("Nombre de la empresa (encabezado)", c.empresa), campo("Área o departamento (encabezado)", c.area), campo("Ciudad que aparece en la fecha de los documentos", c.ciudad), campo("Avisar cumpleaños con cuántos días de anticipación", c.dias), campo("Escala de calificación de la ficha (texto de ayuda)", c.escala),
-      h("button", { class: "btn pri", onclick: async () => { const r = await intentar(() => llamar("config_guardar", { ...cfg, empresa: c.empresa.value, area: c.area.value, ciudad: c.ciudad.value, dias_cumpleanos: c.dias.value, escala: c.escala.value }, [])); if (r) { cfg = r; toast("Datos guardados."); } } }, "Guardar cambios")), { color: "c2", nota: "Aparecen en el encabezado de los documentos y en el Resumen." });
+    return tarjeta("Documentos y avisos", h("div", {}, campo("Nombre de la empresa (encabezado)", c.empresa), campo("Área o departamento (encabezado)", c.area), campo("Ciudad que aparece en la fecha de los documentos", c.ciudad), campo("Mostrar cumpleaños próximos en el Resumen (días hacia adelante)", c.dias), campo("Avisar cumpleaños con estos días de anticipación (separados por comas)", c.avisos), campo("Escala de calificación de la ficha (texto de ayuda)", c.escala),
+      h("button", { class: "btn pri", onclick: async () => { const r = await intentar(() => llamar("config_guardar", { ...cfg, empresa: c.empresa.value, area: c.area.value, ciudad: c.ciudad.value, dias_cumpleanos: c.dias.value, avisos_cumpleanos: c.avisos.value, escala: c.escala.value }, [])); if (r) { cfg = r; toast("Datos guardados."); } } }, "Guardar cambios")), { color: "c2", nota: "Aparecen en el encabezado de los documentos y en el Resumen." });
   }
   function editorSeleccion() {
     const num = (v, min, max, w) => h("input", { value: v, inputMode: "numeric", style: { width: w || "90px" }, "data-min": min, "data-max": max });
@@ -200,4 +200,69 @@ async function paginaConfiguracion(ctx) {
     h("div", { class: "scroll", style: { flex: 1, paddingRight: "6px" } }, cont));
   p.refrescar = cargar;
   return p;
+}
+
+/* ============================ CUMPLEAÑOS DEL PERSONAL ============================ */
+async function paginaCumpleanos(m, ctx) {
+  const est = { filtro: "", buscar: "", porMes: false, datos: null };
+  const avisos = h("div", { class: "avisos-cumple" });
+  const franja = h("div", { class: "franja-etapas" });
+  const cuerpo = h("div", { class: "scroll", style: { flex: 1 } }, skTabla());
+  const busca = h("input", { placeholder: "Buscar persona…" });
+  const agrupa = h("input", { type: "checkbox" });
+  const total = h("div", { class: "total" });
+  const pagina = h("div", { class: "pagina" },
+    cabecera(m.titulo, "Cumpleaños del personal y avisos con anticipación",
+      h("button", { class: "btn sec", onclick: () => ctx.ir("empleados") }, "Ir a Empleados"),
+      h("button", { class: "btn fan", onclick: () => pagina.refrescar() }, "Actualizar")),
+    avisos, franja,
+    h("div", { class: "tarjeta", style: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } },
+      h("div", { class: "barra" }, busca, h("label", { class: "chk" }, agrupa, " Agrupar por mes"), total), cuerpo));
+  const chipDias = (p) => h("span", { class: "chip " + (p.dias === 0 ? "ok" : p.aviso ? "av" : "") }, p.dias === 0 ? "🎂 Hoy" : p.cuando.charAt(0).toUpperCase() + p.cuando.slice(1));
+  const edad = (p) => (p.anios ? `cumple ${p.anios}` : "");
+  function pintar() {
+    const r = est.datos; if (!r) return;
+    const k = r.kpi;
+    const items = [["", "Todos", k.total, ""], ["hoy", "Hoy", k.hoy, "ok"], ["semana", "Próximos 7 días", k.semana, "az"], ["mes", "Este mes", k.mes, "av"], ["sin", "Sin fecha de nacimiento", k.sin_fecha, k.sin_fecha ? "na" : ""]];
+    const max = Math.max(1, ...items.map((x) => x[2]));
+    franja.replaceChildren(...items.map(([v, t, n, c]) => h("div", { class: "etapa " + c + (est.filtro === v ? " sel" : ""), onclick: () => { est.filtro = est.filtro === v ? "" : v; pintar(); } },
+      h("b", {}, n), h("small", {}, t), h("div", { class: "bar", style: { width: (n / max * 100) + "%" } }))));
+    const hoyAviso = r.personas.filter((p) => p.aviso);
+    avisos.replaceChildren(...hoyAviso.map((p) => h("div", { class: "aviso-cumple" + (p.dias === 0 ? " hoy" : "") },
+      h("span", { class: "ic" }, p.dias === 0 ? "🎂" : "🎈"),
+      h("span", {}, h("b", {}, p.dias === 0 ? "Hoy cumple años " : p.dias === 1 ? "Mañana cumple años " : `En ${p.dias} días cumple años `), p.nombre, p.anios ? ` (${p.anios} años)` : "", h("small", { class: "tenue" }, ` · ${p.fecha}`)))));
+    const q = est.buscar.trim().toLowerCase();
+    const coincide = (x) => !q || x.nombre.toLowerCase().includes(q);
+    if (est.filtro === "sin") {
+      const filas = r.sin_fecha.filter(coincide);
+      total.textContent = `${filas.length} sin fecha de nacimiento`;
+      cuerpo.replaceChildren(filas.length ? h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, ["Persona", "Puesto", "Departamento", ""].map((c) => h("th", {}, c)))),
+        h("tbody", {}, filas.map((x) => h("tr", { class: "fila-nueva" }, h("td", {}, h("b", {}, x.nombre)), h("td", {}, x.puesto), h("td", {}, x.departamento),
+          h("td", {}, h("button", { class: "btn sec peq", onclick: () => ctx.ir("empleados", { id: x.id }) }, "Agregar fecha")))))) : sinFilas("Todo el personal tiene su fecha de nacimiento."));
+      return;
+    }
+    let filas = r.personas.filter(coincide).filter((p) => est.filtro === "" || (est.filtro === "hoy" ? p.dias === 0 : est.filtro === "semana" ? p.dias <= 7 : p.proximo.slice(0, 7) === r.hoy.slice(0, 7)));
+    total.textContent = `${filas.length} de ${r.personas.length} personas`;
+    if (!r.personas.length) { cuerpo.replaceChildren(h("div", { class: "vacio" }, h("p", {}, "Aún no hay fechas de nacimiento."), h("p", { class: "tenue" }, "Agrégalas en Empleados (campo «Fecha de nacimiento») y aquí aparecerán con sus avisos."), h("button", { class: "btn pri", onclick: () => ctx.ir("empleados") }, "Ir a Empleados"))); return; }
+    if (!filas.length) { cuerpo.replaceChildren(sinFilas("Nadie coincide con el filtro.")); return; }
+    if (est.porMes) filas = filas.slice().sort((a, b) => a.mes - b.mes || a.dia - b.dia || a.nombre.localeCompare(b.nombre));
+    const tr = (p) => h("tr", { class: "fila-nueva" + (p.dias === 0 ? " cumple-hoy" : "") }, h("td", {}, h("b", {}, p.nombre), h("small", { class: "sub-nombre" }, [p.puesto, p.departamento].filter(Boolean).join(" · "))),
+      h("td", {}, p.fecha, " ", h("small", { class: "tenue" }, edad(p))), h("td", {}, chipDias(p)),
+      h("td", {}, h("button", { class: "btn sec peq", onclick: () => ctx.ir("empleados", { id: p.id }) }, "Ver ficha")));
+    const filasHtml = [];
+    let mesActual = null;
+    filas.forEach((p) => {
+      if (est.porMes && p.mes !== mesActual) { mesActual = p.mes; filasHtml.push(h("tr", { class: "sep-mes" }, h("td", { colSpan: 4 }, r.meses[p.mes - 1]))); }
+      filasHtml.push(tr(p));
+    });
+    cuerpo.replaceChildren(h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, ["Persona", "Cumpleaños", "Falta", ""].map((c) => h("th", {}, c)))), h("tbody", {}, filasHtml)));
+  }
+  pagina.refrescar = async () => {
+    if (!est.datos) { avisos.replaceChildren(); cuerpo.replaceChildren(skTabla()); }
+    const r = await intentar(() => llamar("cumpleanos_listar")); if (!r) return; est.datos = r; pintar();
+    ctx.insignias && ctx.insignias();
+  };
+  busca.addEventListener("input", debounce(() => { est.buscar = busca.value; pintar(); }));
+  agrupa.addEventListener("change", () => { est.porMes = agrupa.checked; pintar(); });
+  return pagina;
 }

@@ -174,6 +174,16 @@ def proximo_cumpleanos(nacimiento, hoy=None):
     return proximo, (proximo - hoy).days
 
 
+def cumple_info(nacimiento, hoy=None):
+    """Próximo cumpleaños, días que faltan y edad que cumple (None si el año no es creíble)."""
+    r = proximo_cumpleanos(nacimiento, hoy)
+    if r is None:
+        return None
+    proximo, dias = r
+    anios = proximo.year - parsear_fecha(nacimiento).year
+    return {"proximo": proximo, "dias": dias, "anios": anios if 10 <= anios <= 110 else None}
+
+
 def parsear_hora(texto):
     if texto is None:
         return None

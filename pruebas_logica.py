@@ -1,13 +1,14 @@
 import os
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 os.environ["RRHH_DATOS"] = tempfile.mkdtemp()
 
 import base_datos as bd
 import configuracion
 import agenda
+import api
 import documentos
 import evaluacion as ev
 import importador
@@ -1406,6 +1407,54 @@ class PruebasRobustez(unittest.TestCase):
             datos_json._limpio_candidato({"nombre": "", "telefono": "5555 1234"}, 7)
         self.assertIn("7", str(e.exception))
         self.assertIn("5555 1234", str(e.exception))
+
+
+class PruebasCumpleanos(unittest.TestCase):
+    """Cumpleaños del personal: próximo cumpleaños, edad, avisos 3/2/1 días y validación de la configuración."""
+
+    def test_info_basica_y_edad(self):
+        i = logica.cumple_info("1990-12-05", date(2026, 12, 3))
+        self.assertEqual((i["dias"], i["anios"], i["proximo"]), (2, 36, date(2026, 12, 5)))
+        self.assertEqual(logica.cumple_info("1990-12-03", date(2026, 12, 3))["dias"], 0)
+
+    def test_cruza_de_anio_y_bisiesto(self):
+        self.assertEqual(logica.cumple_info("1990-01-02", date(2026, 12, 30))["dias"], 3)
+        i = logica.cumple_info("2000-02-29", date(2026, 2, 27))
+        self.assertEqual(i["proximo"], date(2026, 2, 28))
+
+    def test_fecha_invalida_o_anio_absurdo(self):
+        self.assertIsNone(logica.cumple_info("no es fecha", date(2026, 1, 1)))
+        self.assertIsNone(logica.cumple_info("2026-12-05", date(2026, 12, 3))["anios"])
+
+    def test_dias_de_aviso(self):
+        self.assertEqual(api._leer_dias_aviso("3, 2, 1"), [3, 2, 1])
+        self.assertEqual(api._leer_dias_aviso("1;5 3 3"), [5, 3, 1])
+        for malo in ("", "0", "31", "a,b"):
+            with self.assertRaises(ValueError):
+                api._leer_dias_aviso(malo)
+
+    def test_avisos_y_una_vez_al_dia(self):
+        if os.path.exists(bd.RUTA_DB):
+            os.remove(bd.RUTA_DB)
+        try:
+            bd.crear_tablas()
+            hoy = date.today()
+            def nac(d):
+                x = hoy + timedelta(days=d)
+                return f"{x.year - 30}-{x.month:02d}-{x.day:02d}"
+            for n, d in (("Hoy", 0), ("Uno", 1), ("Dos", 2), ("Tres", 3), ("Cuatro", 4)):
+                bd.guardar("empleados", dict(nombre_completo=n, puesto="Asesor", departamento="Ventas", fecha_cumpleanos=nac(d)))
+            bd.guardar("empleados", dict(nombre_completo="Sin fecha", puesto="Asesor", departamento="Ventas"))
+            a = api.Api()
+            r = a.cumpleanos_listar()["datos"]
+            self.assertEqual([p["nombre"] for p in r["personas"] if p["aviso"]], ["Hoy", "Uno", "Dos", "Tres"])
+            self.assertEqual([x["nombre"] for x in r["sin_fecha"]], ["Sin fecha"])
+            self.assertTrue(a.cumpleanos_avisos(True)["datos"]["mostrar"])
+            self.assertFalse(a.cumpleanos_avisos(True)["datos"]["mostrar"])
+            self.assertEqual(a.insignias()["datos"]["cumpleanos"], 4)
+        finally:
+            if os.path.exists(bd.RUTA_DB):
+                os.remove(bd.RUTA_DB)
 
 
 if __name__ == "__main__":

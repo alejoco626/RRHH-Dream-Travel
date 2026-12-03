@@ -16,6 +16,16 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.7": {
+        "nuevo": [
+            "Área de Cumpleaños del personal: lista ordenada por lo que falta, filtros (hoy, 7 días, este mes), vista por mes y personas sin fecha",
+            "Aviso al abrir la app 3, 2 y 1 día antes de cada cumpleaños (y el mismo día), una vez al día; también aparece un contador en el menú",
+        ],
+        "cambios": [
+            "El campo ahora se llama «Fecha de nacimiento» en Empleados (los datos ya guardados se conservan)",
+            "Los días de aviso se pueden cambiar en Configuración (por defecto 3, 2, 1)",
+        ],
+    },
     "1.4.6": {
         "correcciones": [
             "Adjuntos: dos archivos con el mismo nombre ya no se pisan entre sí",
