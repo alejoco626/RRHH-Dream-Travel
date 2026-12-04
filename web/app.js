@@ -1,6 +1,6 @@
 "use strict";
 const ctx = { listas: null, modulos: [], paginas: {}, actual: null, ir: null, insignias: null, refrescarListas: null };
-const ICONOS = { resumen: "▦", candidatos: "☺", matriz: "▥", reagendas: "↻", cumpleanos: "🎂", programacion: "🗓", embudo: "⏷", pruebas: "✎", entrevistas: "☏", ranking: "★", no_aprobados: "⊘", empleados: "☺", amonestaciones: "⚠", vacaciones: "☀", memos: "✉", ausencias: "◔", documentos: "▤", contratos: "✍", etapa_pruebas: "✎", etapa_entrevistas: "☏", pendientes: "◷", respaldos: "⛁", configuracion: "⚙" };
+const ICONOS = { resumen: "🏠", candidatos: "👥", programacion: "🗓️", matriz: "📊", reagendas: "🔁", etapa_pruebas: "📝", etapa_entrevistas: "🎤", etapa_firma: "✍️", empleados: "🧑‍💼", cumpleanos: "🎂", amonestaciones: "⚠️", vacaciones: "🏖️", memos: "✉️", ausencias: "🕒", documentos: "📄", contratos: "📑", pendientes: "⏳", respaldos: "💾", configuracion: "⚙️" };
 
 async function arrancar() {
   await esperarPuente();
@@ -9,12 +9,10 @@ async function arrancar() {
   if (ini.alerta_base) { await alertaBase(ini.alerta_base); return; }
   ctx.modulos = ini.modulos;
   ctx.listas = await llamar("listas");
-  document.body.append(h("datalist", { id: "dl-candidatos" }));
   const modo = await intentar(() => llamar("modo"), true);
   aplicarModo(modo || "claro");
   construirNav(ini);
-  ctx.refrescarListas = () => { $("#dl-candidatos").replaceChildren(...ctx.listas.candidatos.map((c) => h("option", { value: c }))); };
-  ctx.refrescarListas();
+  ctx.refrescarListas = () => {};
   ctx.ir = ir; ctx.insignias = insignias;
   $("#btn-modo").onclick = async () => { const nuevo = document.body.classList.contains("oscuro") ? "claro" : "oscuro"; aplicarModo(nuevo); intentar(() => llamar("modo", nuevo), true); };
   $("#btn-act").onclick = () => buscarActualizacion(ini);
@@ -51,16 +49,24 @@ function aplicarModo(m) {
 function construirNav(ini) {
   const nav = $("#nav"); let grupo = null;
   ctx.modulos.forEach((m) => {
-    if (m.grupo && m.grupo !== grupo) { grupo = m.grupo; nav.append(h("div", { class: "grupo" }, grupo)); }
-    nav.append(h("button", { class: "nav-item", "data-k": m.clave, onclick: () => ir(m.clave) }, h("span", { class: "ico" }, ICONOS[m.clave] || "•"), h("span", {}, m.titulo), h("span", { class: "insignia", id: "ins-" + m.clave, style: { display: "none" } })));
+    if (m.grupo && m.grupo !== grupo) { grupo = m.grupo; nav.append(h("div", { class: "grupo", "data-g": grupo }, grupo)); }
+    nav.append(h("button", { class: "nav-item", "data-k": m.clave, "data-g": m.grupo || "", onclick: () => ir(m.clave) }, h("span", { class: "ico" }, ICONOS[m.clave] || "•"), h("span", {}, m.titulo), h("span", { class: "insignia", id: "ins-" + m.clave, style: { display: "none" } })));
   });
+  nav.append(h("div", { class: "nav-vacio", id: "nav-vacio", style: { display: "none" } }, "Sin resultados"));
+  const caja = h("input", { placeholder: "Buscar sección…", autocomplete: "off" });
+  caja.addEventListener("input", () => {
+    const q = caja.value.trim().toLowerCase(); let hay = false;
+    $$(".nav-item[data-k]", nav).forEach((b) => { const ok = !q || b.textContent.toLowerCase().includes(q); b.style.display = ok ? "" : "none"; if (ok) hay = true; });
+    $$(".grupo", nav).forEach((g) => { g.style.display = $$(`.nav-item[data-g="${g.dataset.g}"]`, nav).some((b) => b.style.display !== "none") ? "" : "none"; });
+    $("#nav-vacio").style.display = hay ? "none" : "";
+  });
+  $("#lateral .marca").after(h("div", { class: "buscador" }, h("span", {}, "🔍"), caja));
   $("#txt-act").textContent = "Buscar actualizaciones · v" + ini.version;
 }
 
 async function crearPagina(m) {
   switch (m.tipo) {
     case "resumen": return paginaProceso(m, ctx, true);
-    case "ranking": return paginaRanking(ctx);
     case "candidatos": return paginaCandidatos(m, ctx);
     case "matriz": return paginaMatriz(m, ctx);
     case "reagendas": return paginaReagendas(m, ctx);
@@ -124,7 +130,7 @@ async function avisarCumpleanos() {
 async function insignias() {
   const r = await intentar(() => llamar("insignias"), true); if (!r) return;
   const poner = (k, n) => { const e = $("#ins-" + k); if (e) { e.textContent = n; e.style.display = n ? "" : "none"; } };
-  poner("resumen", r.atrasados); poner("pendientes", r.pendientes); poner("cumpleanos", r.cumpleanos);
+  ; poner("pendientes", r.pendientes); poner("cumpleanos", r.cumpleanos);
 }
 
 function mostrarNovedades(n) {

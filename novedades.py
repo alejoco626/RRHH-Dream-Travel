@@ -18,7 +18,15 @@ SECCIONES = (
 NOVEDADES = {
     "1.4.10": {
         "nuevo": [
-            "Tarjetas de cumpleaños: 12 diseños nuevos (banderines, rayos de sol, montañas, ciudad de noche, aurora, flores, mapa de viajes, isla tropical y más); ahora hay 24 para elegir",
+            "El Resumen muestra pruebas, entrevistas, firmas de documentos, cumpleaños y actividades, con el total de hoy y, en pequeño, el de mañana; al hacer clic se ve el detalle",
+            "Nueva etapa final «Firma de documentos»; después el caso pasa a «Finalizado» y sigue visible (antes: Finalista y Contratado, se convierten solos)",
+            "Embudo de selección en el menú: Pruebas, Entrevistas y Firma de documentos juntas",
+            "Buscador en el panel izquierdo para encontrar secciones rápido",
+            "Tarjetas de cumpleaños: 12 diseños nuevos; ahora hay 24 para elegir",
+        ],
+        "cambios": [
+            "Panel izquierdo más sencillo, con emojis, y tarjetas sin franja de color y con esquinas más redondeadas",
+            "Se eliminaron las secciones que repetían funciones de otras (Embudo, Ranking, No aprobados, Pruebas e Entrevistas antiguas, importación de pruebas); los datos se conservan",
         ],
     },
     "1.4.9": {

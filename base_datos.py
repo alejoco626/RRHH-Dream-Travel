@@ -46,14 +46,14 @@ COLUMNAS = {
                "motivo", "fecha_descarte", "notas", "asistencia"],
     "candidatos": ["nombre", "puesto", "fecha_aplicacion", "telefono", "asistencia", "correo",
                    "fuente", "ronda", "estado", "fecha_prueba", "horario_prueba",
-                   "fecha_entrevista", "hora_entrevista", "observaciones", "pendientes",
+                   "fecha_entrevista", "hora_entrevista", "fecha_firma", "hora_firma", "observaciones", "pendientes",
                    "evaluacion", "recomendacion", "lectura", "motivo", "convocatoria"],
     "historial": ["candidato_id", "tipo", "fecha", "hora", "detalle"],
     "programacion": ["fecha_inicio", "fecha_fin", "actividad", "fase", "responsable", "estado",
                      "reporte", "notas", "convocatoria"],
 }
 CON_EMPLEADO = ("amonestaciones", "vacaciones", "memos", "ausencias")
-VERSION_ESQUEMA = 11
+VERSION_ESQUEMA = 12
 CATEGORIAS_ADJUNTO = ["CV", "Prueba de Excel", "Otro"]
 EXT_ADJUNTOS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".xlsm")
 
@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS candidatos (
     horario_prueba TEXT,
     fecha_entrevista TEXT,
     hora_entrevista TEXT,
+    fecha_firma TEXT,
+    hora_firma TEXT,
     observaciones TEXT,
     pendientes TEXT,
     evaluacion TEXT,
@@ -299,6 +301,13 @@ def crear_tablas():
                 _migrar_a_v2(con)
         with con:
             con.executescript(ESQUEMA)
+            if version < 12:
+                cols = [r["name"] for r in con.execute("PRAGMA table_info(candidatos)")]
+                for columna in ("fecha_firma", "hora_firma"):
+                    if columna not in cols:
+                        con.execute(f"ALTER TABLE candidatos ADD COLUMN {columna} TEXT")
+                con.execute("UPDATE candidatos SET estado = 'Firma de documentos' WHERE estado = 'Finalista'")
+                con.execute("UPDATE candidatos SET estado = 'Finalizado' WHERE estado = 'Contratado'")
             if version < 8 and "plaza" not in [
                     r["name"] for r in con.execute("PRAGMA table_info(embudo)")]:
                 con.execute("ALTER TABLE embudo ADD COLUMN plaza TEXT")
@@ -423,49 +432,6 @@ def quitar_adjunto(id_adjunto):
     _ejecutar("DELETE FROM adjuntos WHERE id = ?", (id_adjunto,))
 
 
-def embudo_de(nombre):
-    clave = (nombre or "").strip().lower()
-    filas = [r for r in listar("embudo") if r["nombre_completo"].strip().lower() == clave]
-    filas.sort(key=lambda r: r["estado"] != "Activo")
-    return filas[0] if filas else None
-
-
-def confirmar_asistencia(nombre, entrevista):
-    clave = (nombre or "").strip().lower()
-    for r in listar("embudo"):
-        if (r["estado"] == "Activo" and r["nombre_completo"].strip().lower() == clave
-                and (r["etapa"] == "Entrevista") == entrevista):
-            guardar("embudo", {"asistencia": "Asistió"}, r["id"])
-
-
-def descartar_candidato(nombre, etapa, motivo=None, telefono=None):
-    r = embudo_de(nombre)
-    cambios = {"estado": "No aprobado", "motivo": motivo or None,
-               "fecha_descarte": date.today().isoformat(), "etapa": etapa}
-    if r:
-        return guardar("embudo", cambios, r["id"])
-    cambios.update(nombre_completo=nombre.strip(), telefono=telefono or None)
-    return guardar("embudo", cambios)
-
-
-def reagendar_prueba(nombre, fecha):
-    clave = (nombre or "").strip().lower()
-    for r in listar("embudo"):
-        if (r["estado"] == "Activo" and r["etapa"] != "Entrevista"
-                and r["nombre_completo"].strip().lower() == clave):
-            guardar("embudo", {"fecha": fecha, "asistencia": "Pendiente"}, r["id"])
-
-
-def pasar_a_entrevista(nombre, telefono=None):
-    cambios = {"etapa": "Entrevista", "estado": "Activo", "asistencia": "Pendiente",
-               "fecha": None, "hora": None, "motivo": None, "fecha_descarte": None}
-    r = embudo_de(nombre)
-    if r:
-        return guardar("embudo", cambios, r["id"])
-    cambios.update(nombre_completo=nombre.strip(), telefono=telefono or None)
-    return guardar("embudo", cambios)
-
-
 def conteo_adjuntos(tabla):
     return {r["registro_id"]: r["n"] for r in _consultar(
         "SELECT registro_id, COUNT(*) AS n FROM adjuntos WHERE tabla = ? GROUP BY registro_id",
@@ -498,8 +464,6 @@ def empleados_basico():
 
 def pendientes():
     reglas = (
-        ("pruebas", "Pruebas", (("archivo", "Falta subir el CV o archivos"),)),
-        ("entrevistas", "Entrevistas", (("archivo", "Falta subir el CV o archivos"),)),
         ("amonestaciones", "Amonestaciones", (("archivo", "Falta la carta firmada"),)),
         ("vacaciones", "Vacaciones", (("archivo_solicitud", "Falta la solicitud firmada"),
                                       ("archivo_constancia", "Falta la constancia firmada"))),
@@ -507,18 +471,13 @@ def pendientes():
     )
     resultado = []
     for tabla, etiqueta, requisitos in reglas:
-        con_archivos = conteo_adjuntos(tabla) if tabla in ("pruebas", "entrevistas") else {}
         for fila in listar(tabla):
             referencia = fila.get("candidato") or fila.get("empleado") or ""
             if tabla == "vacaciones" and fila.get("folio"):
                 referencia = f"{referencia} ({fila['folio']})"
             fecha = fila.get("fecha") or fila.get("fecha_inicio") or ""
             for campo, falta in requisitos:
-                if tabla in ("pruebas", "entrevistas"):
-                    falta_archivo = not con_archivos.get(fila["id"])
-                else:
-                    falta_archivo = not fila.get(campo)
-                if falta_archivo:
+                if not fila.get(campo):
                     resultado.append({"tabla": tabla, "modulo": etiqueta, "id": fila["id"],
                                       "referencia": referencia, "fecha": fecha,
                                       "falta": falta})

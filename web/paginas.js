@@ -3,39 +3,14 @@ function cabecera(titulo, sub, ...acc) {
   return h("div", { class: "cab" }, h("div", {}, h("h1", {}, titulo), h("p", {}, sub || "")), h("div", { class: "acc" }, acc));
 }
 function tarjeta(titulo, cuerpo, { color = "", nota, extra, clase = "" } = {}) {
-  return h("div", { class: `tarjeta ${color} ${clase}` }, h("div", { class: "franja" }), h("div", { class: "tit" }, h("h3", {}, titulo), extra ? h("span", { style: { marginLeft: "auto" } }, extra) : null), nota ? h("div", { class: "nota" }, nota) : null, h("div", { class: "int" }, cuerpo));
-}
-
-/* ======= Ranking ======= */
-async function paginaRanking(ctx) {
-  const st = { plaza: "", incluir: false };
-  const tbody = h("tbody"), tarjetas = h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: "12px", marginBottom: "14px" } });
-  const selPlaza = h("select", { style: { width: "220px" }, onchange: () => { st.plaza = selPlaza.value; cargar(); } });
-  const selEst = h("select", { style: { width: "190px" }, onchange: () => { st.incluir = selEst.value === "1"; cargar(); } }, h("option", { value: "0" }, "Solo activos"), h("option", { value: "1" }, "Con descartados"));
-  const total = h("span", { class: "total" });
-  async function cargar() {
-    const r = await intentar(() => llamar("ranking", st.plaza, st.incluir)); if (!r) return;
-    const v = selPlaza.value;
-    selPlaza.replaceChildren(h("option", { value: "" }, "Todas las plazas"), ...r.plazas.map((p) => h("option", { value: p }, p))); selPlaza.value = v;
-    tarjetas.replaceChildren(...r.mejores.map((m) => h("div", { class: "tarjeta c4", style: { cursor: "pointer", outline: st.plaza === m.plaza ? "2px solid var(--azul2)" : "none" }, onclick: () => { st.plaza = st.plaza === m.plaza ? "" : m.plaza; selPlaza.value = st.plaza; cargar(); } }, h("div", { class: "franja" }), h("div", { class: "int" }, h("small", { style: { color: "var(--sec)" } }, m.plaza), h("div", { style: { fontWeight: 700, fontSize: "15px", margin: "4px 0" } }, m.mejor ? "★ " + m.mejor.candidato : "Sin nota todavía"), h("div", { style: { color: "var(--sec)", fontSize: "12.5px" } }, m.mejor ? `${fmtNum(m.mejor.nota)} % · ${m.candidatos} candidato${m.candidatos !== 1 ? "s" : ""}` : `${m.candidatos} candidato${m.candidatos !== 1 ? "s" : ""}`)))));
-    tbody.replaceChildren(...r.filas.map((f, i) => h("tr", { class: "fila-nueva", style: { animationDelay: Math.min(i, 12) * 12 + "ms" } },
-      h("td", {}, (i === 0 && f.nota !== null ? "★ " : "") + f.posicion), h("td", {}, f.candidato), h("td", {}, f.plaza),
-      h("td", {}, f.nota === null ? "" : h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, h("div", { class: "pista", style: { width: "70px", height: "8px", background: "var(--hover)", borderRadius: "6px", overflow: "hidden" } }, h("div", { style: { width: f.nota + "%", height: "100%", background: f.nota >= 70 ? "var(--c4)" : f.nota >= 50 ? "var(--c3)" : "var(--c2)", transition: "width .5s" } })), fmtNum(f.nota) + " %")),
-      h("td", {}, h("span", { class: "chip" }, f.etapa)), h("td", {}, f.entrevista))));
-    if (!r.filas.length) tbody.append(h("tr", {}, h("td", { colSpan: 6, class: "vacio" }, "No hay candidatos con esos filtros.")));
-    total.textContent = `${r.filas.length} candidato${r.filas.length !== 1 ? "s" : ""} · ordenados de la mejor a la menor nota`;
-  }
-  const p = h("div", { class: "pagina" }, cabecera("Ranking de candidatos", "El mejor candidato de cada plaza, según la nota de la prueba de habilidades", selPlaza, selEst, h("button", { class: "btn sec", onclick: () => ctx.ir("configuracion") }, "Plazas"), h("button", { class: "btn sec", onclick: async () => { const r = await intentar(() => llamar("exportar_ranking", st.plaza, st.incluir)); if (r) toast(r.mensaje); } }, "Exportar a Excel")),
-    h("div", { class: "scroll", style: { flex: 1, paddingRight: "6px" } }, tarjetas, h("div", { class: "tarjeta" }, h("div", { class: "franja" }), h("div", { class: "barra" }, total), h("table", {}, h("thead", {}, h("tr", {}, ["#", "Candidato", "Plaza", "Nota", "Etapa", "Entrevista"].map((x) => h("th", {}, x)))), tbody))));
-  p.refrescar = cargar;
-  return p;
+  return h("div", { class: `tarjeta ${color} ${clase}` }, h("div", { class: "tit" }, h("h3", {}, titulo), extra ? h("span", { style: { marginLeft: "auto" } }, extra) : null), nota ? h("div", { class: "nota" }, nota) : null, h("div", { class: "int" }, cuerpo));
 }
 
 /* ======= Pendientes ======= */
 async function paginaPendientes(ctx) {
   const tbody = h("tbody"), res = h("span", { class: "total" });
   const p = h("div", { class: "pagina" }, cabecera("Pendientes de completar", "Registros a los que les falta subir su PDF o archivo"),
-    h("div", { class: "tarjeta", style: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 } }, h("div", { class: "franja" }), h("div", { class: "barra" }, res),
+    h("div", { class: "tarjeta", style: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 } }, h("div", { class: "barra" }, res),
       h("div", { class: "scroll", style: { flex: 1 } }, h("table", {}, h("thead", {}, h("tr", {}, ["Módulo", "Referencia", "Falta", "Fecha"].map((x) => h("th", {}, x)))), tbody))));
   p.refrescar = async () => {
     const r = await intentar(() => llamar("pendientes")); if (!r) return;
@@ -75,7 +50,7 @@ async function paginaDocumentos(ctx) {
     if (abrir) await cargar(abrir); else if (st.ruta) $$(".doc-item", lista).forEach((x) => x.classList.toggle("sel", x.dataset.r === st.ruta));
   }
   const p = h("div", { class: "pagina" }, cabecera("Vista previa de documentos", "Revisa y corrige el texto antes de imprimir o enviar", estado, h("button", { class: "btn sec", onclick: () => st.ruta && intentar(() => llamar("documento_abrir", st.ruta)) }, "Abrir en Word"), guardarBtn),
-    h("div", { class: "cuerpo" }, h("div", { class: "tarjeta", style: { width: "300px", flex: "none", display: "flex", flexDirection: "column" } }, h("div", { class: "franja" }), h("div", { class: "scroll int", style: { flex: 1 } }, lista)), h("div", { class: "scroll", style: { flex: 1, paddingBottom: "20px" } }, hoja)));
+    h("div", { class: "cuerpo" }, h("div", { class: "tarjeta", style: { width: "300px", flex: "none", display: "flex", flexDirection: "column" } }, h("div", { class: "scroll int", style: { flex: 1 } }, lista)), h("div", { class: "scroll", style: { flex: 1, paddingBottom: "20px" } }, hoja)));
   p.refrescar = (op) => cargarLista(op && op.ruta);
   p.puedeSalir = async () => !st.sucio || (await confirmar("Tienes cambios sin guardar en el documento. ¿Salir sin guardar?", "Documento", true, "Salir sin guardar"));
   p.guardar = guardar;
@@ -111,8 +86,8 @@ async function paginaRespaldos(ctx) {
   }
   const p = h("div", { class: "pagina" }, cabecera("Respaldos", "Verifica la base de datos y guarda copias de todos tus datos", h("button", { class: "btn pri", onclick: () => act("respaldo_crear") }, "Crear respaldo ahora")),
     h("div", { class: "scroll", style: { flex: 1, paddingRight: "6px" } },
-      h("div", { class: "tarjeta", style: { marginBottom: "16px" } }, h("div", { class: "franja" }), h("div", { class: "int" }, estado)),
-      h("div", { class: "tarjeta c2" }, h("div", { class: "franja" }), h("div", { class: "tit" }, h("h3", {}, "Copias guardadas")), h("div", { class: "nota" }, "Se hace una automática al abrir y otra al cerrar la aplicación."),
+      h("div", { class: "tarjeta", style: { marginBottom: "16px" } }, h("div", { class: "int" }, estado)),
+      h("div", { class: "tarjeta c2" }, h("div", { class: "tit" }, h("h3", {}, "Copias guardadas")), h("div", { class: "nota" }, "Se hace una automática al abrir y otra al cerrar la aplicación."),
         h("table", {}, h("thead", {}, h("tr", {}, ["Fecha", "Tipo", "Tamaño", "Archivo"].map((x) => h("th", {}, x)))), tbody),
         h("div", { class: "acciones" }, h("button", { class: "btn peligro", onclick: () => restaurar(sel) }, "Restaurar la seleccionada"), h("button", { class: "btn sec", onclick: async () => { const r = await intentar(() => llamar("respaldo_elegir_archivo")); if (r) restaurar(r); } }, "Restaurar desde archivo…"), h("button", { class: "btn sec", onclick: () => sel ? act("respaldo_guardar_como", sel) : toast("Selecciona una copia de la lista.", "info") }, "Guardar una copia como…")))));
   p.refrescar = cargar;
@@ -313,11 +288,11 @@ async function paginaContratos(m, ctx) {
     if (est.tab === "confidencialidad") {
       const def = info.contratos.find((c) => c.clave === "confidencialidad");
       const aviso = info.faltan.length ? h("div", { class: "aviso-reag excedido", style: { marginBottom: "12px" } }, h("b", {}, "Faltan datos de la empresa y del representante legal. "), "Se guardan una sola vez en Configuración → «Datos para contratos». ", h("button", { class: "btn sec peq", onclick: () => ctx.ir("configuracion") }, "Ir a Configuración")) : null;
-      cuerpo.replaceChildren(h("div", { class: "tarjeta" }, h("div", { class: "franja" }), h("div", { class: "tit" }, h("h3", {}, "Contrato de confidencialidad y no competencia")),
+      cuerpo.replaceChildren(h("div", { class: "tarjeta" }, h("div", { class: "tit" }, h("h3", {}, "Contrato de confidencialidad y no competencia")),
         h("div", { class: "nota" }, "Las cláusulas son las del contrato aprobado. Aquí llenas los datos del trabajador; el nombre aparece en todo el texto y el DPI se escribe también en letras."),
         h("div", { class: "int" }, aviso, formulario(def))));
     } else {
-      cuerpo.replaceChildren(h("div", { class: "tarjeta" }, h("div", { class: "franja" }), h("div", { class: "tit" }, h("h3", {}, "Contratos laborales")),
+      cuerpo.replaceChildren(h("div", { class: "tarjeta" }, h("div", { class: "tit" }, h("h3", {}, "Contratos laborales")),
         h("div", { class: "nota" }, "Cada departamento tendrá su propia plantilla. Cuando se agregue una, aparecerá aquí lista para llenar con los datos de la persona."),
         h("div", { class: "int" }, h("div", { class: "franja-etapas" }, info.laborales.map((l) => h("div", { class: "etapa" }, h("b", { style: { fontSize: "14px" } }, l.departamento), h("small", {}, l.listo ? "Plantilla lista" : "Sin plantilla todavía")))))));
     }

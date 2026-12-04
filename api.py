@@ -19,7 +19,6 @@ import threading
 import traceback
 from datetime import date, datetime, timedelta
 
-import agenda
 import ausencias
 import base_datos as bd
 import configuracion
@@ -27,7 +26,6 @@ import contratos
 import datos_json
 import documentos
 import evaluacion as ev
-import importador
 import informes
 import logica
 import ranking
@@ -37,9 +35,6 @@ import novedades
 import version
 from config_app import ARCHIVO_ERRORES
 
-ETAPAS = ["Prueba de habilidades", "Pruebas psicométricas", "Entrevista"]
-PSICO = "Pruebas psicométricas"
-HABIL = "Prueba de habilidades"
 PERSONAL = ("empleados", "amonestaciones", "vacaciones", "memos", "ausencias")
 
 
@@ -57,27 +52,6 @@ CAMPOS = {
         campo("fecha_cumpleanos", "Fecha de nacimiento", "fecha"),
         campo("grupo", "Grupo de autorización de vacaciones", "opcion", False,
               configuracion.GRUPOS, completo=True),
-    ],
-    "pruebas": [
-        campo("candidato", "Candidato", "opcion", True, completo=True),
-        campo("puesto", "Puesto"),
-        campo("fecha", "Fecha de evaluación", "fecha", True),
-        campo("fecha_prueba", "Fecha de la prueba", "fecha"),
-        campo("tipo_prueba", "Tipo de prueba", "opcion", False, [HABIL, PSICO]),
-        campo("puntaje", "Puntaje"),
-        campo("observaciones", "Observaciones", "largo"),
-        campo("adjuntos", "CV y archivos (PDF, Word o Excel)", "adjuntos"),
-    ],
-    "entrevistas": [
-        campo("candidato", "Nombre completo", "opcion", True, completo=True),
-        campo("telefono", "Número de teléfono", req=True),
-        campo("puesto", "Plaza", "opcion", False, ranking.PLAZAS),
-        campo("fecha", "Fecha de la entrevista", "fecha", True),
-        campo("hora", "Hora (ej. 10:00 o 2:30 pm)", "hora", True),
-        campo("entrevistador", "Entrevistador"),
-        campo("resultado", "Resultado", "opcion", False, ["Aprobado", "En proceso", "No aprobado"]),
-        campo("observaciones", "Observaciones", "largo"),
-        campo("adjuntos", "CV y archivos (PDF, Word o Excel)", "adjuntos"),
     ],
     "amonestaciones": [
         campo("empleado_id", "Empleado", "empleado", True, completo=True),
@@ -107,25 +81,6 @@ CAMPOS = {
         campo("archivo_solicitud", "Solicitud firmada y escaneada (PDF)", "archivo", pdf=True),
         campo("archivo_constancia", "Constancia firmada y escaneada (PDF)", "archivo", pdf=True),
     ],
-    "embudo": [
-        campo("nombre_completo", "Nombre completo", req=True, completo=True),
-        campo("telefono", "Número de teléfono", req=True),
-        campo("plaza", "Plaza", "opcion", False, ranking.PLAZAS),
-        campo("etapa", "Etapa", "opcion", True, ETAPAS),
-        campo("asistencia", "Asistencia", "opcion", False, agenda.ASISTENCIAS),
-        campo("fecha", "Fecha de la prueba o entrevista", "fecha", True),
-        campo("hora", "Hora (ej. 10:00 o 2:30 pm)", "hora", True),
-        campo("notas", "Notas", "largo"),
-        campo("adjuntos", "CV y archivos (PDF, Word o Excel)", "adjuntos"),
-    ],
-    "no_aprobados": [
-        campo("nombre_completo", "Nombre completo", req=True, completo=True),
-        campo("telefono", "Número de teléfono"),
-        campo("etapa", "Etapa en la que quedó", "opcion", True, ETAPAS),
-        campo("fecha_descarte", "Fecha en que se descartó", "fecha"),
-        campo("motivo", "Motivo", "largo"),
-        campo("notas", "Notas", "largo"),
-    ],
     "memos": [
         campo("empleado_id", "Empleado", "empleado", True, completo=True),
         campo("fecha", "Fecha", "fecha", True),
@@ -149,11 +104,6 @@ CAMPOS = {
 COLUMNAS = {
     "empleados": [("nombre_completo", "Nombre"), ("puesto", "Puesto"),
                   ("departamento", "Departamento")],
-    "pruebas": [("candidato", "Candidato"), ("tipo_prueba", "Tipo"), ("fecha", "F. evaluación"),
-                ("situacion", "Situación"), ("fecha_prueba", "F. prueba"), ("puntaje", "Nota"),
-                ("adjuntos", "Archivos")],
-    "entrevistas": [("candidato", "Nombre"), ("telefono", "Teléfono"), ("fecha", "Fecha"),
-                    ("hora", "Hora"), ("resultado", "Resultado"), ("adjuntos", "Archivos")],
     "amonestaciones": [("empleado", "Empleado"), ("fecha", "Fecha"), ("numero_vez", "Vez"),
                        ("falta", "Falta"), ("archivo", "Comprobante")],
     "vacaciones": [("folio", "Folio"), ("empleado", "Empleado"), ("fecha_inicio", "Desde"),
@@ -163,46 +113,18 @@ COLUMNAS = {
               ("archivo", "Comprobante")],
     "ausencias": [("empleado", "Empleado"), ("tipo", "Tipo"), ("fecha", "Desde"), ("dias", "Días"),
                   ("etapa", "Etapa"), ("archivo", "Justificante")],
-    "embudo": [("nombre_completo", "Nombre"), ("telefono", "Teléfono"), ("plaza", "Plaza"),
-               ("etapa", "Etapa"), ("fecha", "Fecha"), ("hora", "Hora"),
-               ("situacion", "Situación"), ("adjuntos", "Archivos")],
-    "no_aprobados": [("nombre_completo", "Nombre"), ("telefono", "Teléfono"),
-                     ("etapa", "Quedó en"), ("motivo", "Motivo"), ("fecha_descarte", "Descartado")],
 }
 
 # clave: (tabla, estado, grupo, título, subtítulo, formulario, botón nuevo, acciones, cabecera)
 MODULOS = {
     "resumen": dict(titulo="Resumen", grupo="", tipo="resumen"),
     "candidatos": dict(grupo="Reclutamiento", titulo="Candidatos", tipo="candidatos"),
-    "etapa_pruebas": dict(grupo="Reclutamiento", titulo="Pruebas", tipo="etapa", etapa="pruebas"),
-    "etapa_entrevistas": dict(grupo="Reclutamiento", titulo="Entrevistas", tipo="etapa", etapa="entrevistas"),
-    "reagendas": dict(grupo="Reclutamiento", titulo="Reagendas", tipo="reagendas"),
-    "matriz": dict(grupo="Reclutamiento", titulo="Matriz y ranking", tipo="matriz"),
     "programacion": dict(grupo="Reclutamiento", titulo="Programación", tipo="programacion"),
-    "embudo": dict(tabla="embudo", estado="Activo", grupo="Selección", titulo="Embudo de confirmados",
-                   sub="Personas que confirmaron su asistencia a las pruebas o a la entrevista",
-                   acciones=[("mover_etapa", "Mover de etapa", "sec"),
-                             ("registrar_resultado", "Registrar resultado", "sec"),
-                             ("marcar_recibido", "Marcar recibido", "sec"),
-                             ("descartar", "Descartar candidato", "sec")]),
-    "pruebas": dict(tabla="pruebas", grupo="Selección", titulo="Pruebas", formulario=False,
-                    sub="Cada prueba se registra con su ficha de calificaciones; la nota final "
-                        "es el promedio",
-                    acciones=[("abrir_prueba", "Abrir / editar", "sec"),
-                              ("pasar_entrevista", "Pasar a entrevista", "sec"),
-                              ("descartar_registro", "Descartar candidato", "sec"),
-                              ("eliminar", "Eliminar", "peligro")],
-                    cabecera=[("nueva_habilidades", "+ Prueba de habilidades", "pri"),
-                              ("nueva_psicometrica", "+ Psicométrica", "sec"),
-                              ("plantilla", "Plantilla de importación", "fan"),
-                              ("importar", "Importar pruebas", "sec")]),
-    "entrevistas": dict(tabla="entrevistas", grupo="Selección", titulo="Entrevistas",
-                        sub="Entrevistas realizadas a los candidatos",
-                        acciones=[("descartar_registro", "Descartar candidato", "sec")]),
-    "ranking": dict(grupo="Selección", titulo="Ranking de candidatos", tipo="ranking"),
-    "no_aprobados": dict(tabla="embudo", estado="No aprobado", grupo="Selección",
-                         titulo="No aprobados", sub="Candidatos que no continúan en el proceso",
-                         acciones=[("reactivar", "Reactivar en el embudo", "sec")]),
+    "matriz": dict(grupo="Reclutamiento", titulo="Matriz y ranking", tipo="matriz"),
+    "reagendas": dict(grupo="Reclutamiento", titulo="Reagendas", tipo="reagendas"),
+    "etapa_pruebas": dict(grupo="Embudo de selección", titulo="Pruebas", tipo="etapa", etapa="pruebas"),
+    "etapa_entrevistas": dict(grupo="Embudo de selección", titulo="Entrevistas", tipo="etapa", etapa="entrevistas"),
+    "etapa_firma": dict(grupo="Embudo de selección", titulo="Firma de documentos", tipo="etapa", etapa="firma"),
     "empleados": dict(tabla="empleados", grupo="Personal", titulo="Empleados",
                       sub="Nombre, puesto y departamento son obligatorios; lo demás puedes ir "
                           "completándolo"),
@@ -226,8 +148,6 @@ MODULOS = {
     "respaldos": dict(grupo="Sistema", titulo="Respaldos", tipo="respaldos"),
     "configuracion": dict(grupo="Sistema", titulo="Configuración", tipo="configuracion"),
 }
-
-MODULOS_VIEJOS = ("embudo", "pruebas", "entrevistas", "ranking", "no_aprobados")
 
 RENOMBRES = {
     "plazas": lambda v, n: bd.renombrar_plaza(v, n),
@@ -436,10 +356,7 @@ class Api:
 
     def _modulos(self):
         salida = []
-        viejo_vacio = not any(bd.listar(t) for t in ("embudo", "pruebas", "entrevistas"))
         for clave, m in MODULOS.items():
-            if viejo_vacio and clave in MODULOS_VIEJOS:
-                continue  # el flujo anterior queda oculto mientras no tenga datos
             item = {"clave": clave, "titulo": m["titulo"], "grupo": m["grupo"],
                     "tipo": m.get("tipo", "crud"), "sub": m.get("sub", "")}
             if "etapa" in m:
@@ -461,7 +378,6 @@ class Api:
             "campos": {k: {c["clave"]: list(c["opciones"]) for c in v if c["tipo"] == "opcion"}
                        for k, v in CAMPOS.items()},
             "empleados": [{"id": i, "nombre": n} for i, n in bd.empleados_basico()],
-            "candidatos": sorted({r["nombre_completo"] for r in bd.listar("embudo")}),
             "categorias": list(bd.CATEGORIAS_ADJUNTO)}
 
     # ------------------------------------------------------------------ listados
@@ -484,13 +400,6 @@ class Api:
                 registros = [r for r in registros if r.get("etapa") == etapa]
         if estado:
             registros = [r for r in registros if r.get("estado") == estado]
-        if any(c[0] == "situacion" for c in columnas):
-            hoy = date.today()
-            for r in registros:
-                r["situacion"] = (agenda.situacion_prueba(r, hoy) if tabla == "pruebas"
-                                  else agenda.situacion(r, hoy))
-        if estado == "Activo":
-            registros.sort(key=lambda r: (r.get("fecha") or "9999", r.get("hora") or ""))
         return registros, columnas, franja
 
     @seguro
@@ -500,8 +409,6 @@ class Api:
                   "celdas": [_mostrar(c, r.get(c)) for c, _ in columnas],
                   "atrasado": str(r.get("situacion", "")).startswith("Atrasad")} for r in registros]
         extra = {}
-        if MODULOS[clave].get("estado") == "Activo":
-            extra["por_etapa"] = {e: sum(1 for r in registros if r["etapa"] == e) for e in ETAPAS}
         if franja is not None:
             extra["franja"] = franja
         return {"filas": filas, "total": len(filas), **extra}
@@ -568,10 +475,6 @@ class Api:
             v["emisor"] = bd.leer_config("ultimo_emisor_memo", "")
         if tabla == "ausencias":
             v["etapa"] = ausencias.ETAPAS[0]
-        if tabla == "embudo":
-            v["etapa"] = ETAPAS[0]
-            if "asistencia" in v:
-                v["asistencia"] = agenda.ASISTENCIAS[0]
         return {"id": None, "valores": v, "adjuntos": [] if any(
             c["tipo"] == "adjuntos" for c in campos) else None}
 
@@ -641,8 +544,6 @@ class Api:
                         datos[c["clave"]] = a.get("actual") or None
             adjuntos = adjuntos or []
             _copiar_adjuntos(True, adjuntos, copiadas)
-            if tabla == "embudo" and id_actual is None:
-                datos["estado"] = m.get("estado") or "Activo"
             if tabla == "vacaciones" and not datos.get("folio"):
                 datos["folio"] = bd.siguiente_folio(datos["fecha_solicitud"][:4])
             nuevo_id = bd.guardar(tabla, datos, id_actual)
@@ -660,8 +561,6 @@ class Api:
         if tabla == "amonestaciones":
             bd.guardar_config("ultimo_firmante", datos["firmante"])
             bd.guardar_config("ultimo_cargo", datos["cargo_firmante"])
-        if tabla in ("pruebas", "entrevistas"):
-            bd.confirmar_asistencia(datos["candidato"], tabla == "entrevistas")
         if tabla == "memos" and datos.get("emisor"):
             bd.guardar_config("ultimo_emisor_memo", datos["emisor"])
         return self.obtener(clave, nuevo_id)["datos"]
@@ -694,11 +593,6 @@ class Api:
             raise ValueError("El archivo ya no está disponible en la carpeta de datos.")
         self._abrir_ruta(ruta)
         return True
-
-    @seguro
-    def candidato_telefono(self, nombre):
-        r = bd.embudo_de(nombre)
-        return (r or {}).get("telefono") or ""
 
     # ------------------------------------------------------------------ vacaciones
     @seguro
@@ -768,15 +662,6 @@ class Api:
         if nombre == "crear_carta":
             return self._generar(documentos.generar_amonestacion, clave, id_registro,
                                  "Carta de amonestación creada.")
-        if nombre == "mover_etapa":
-            r = bd.obtener("embudo", id_registro)
-            if r["etapa"] == ETAPAS[-1]:
-                raise ValueError("El candidato ya está en la última etapa (Entrevista).")
-            siguiente = ETAPAS[(ETAPAS.index(r["etapa"]) if r["etapa"] in ETAPAS else 0) + 1]
-            bd.guardar("embudo", {"etapa": siguiente, "fecha": None, "hora": None,
-                                  "asistencia": "Pendiente"}, id_registro)
-            return {"mensaje": f"Pasó a {siguiente}. Escribe la fecha y la hora de esta etapa.",
-                    "recargar": id_registro}
         if nombre == "avanzar_ausencia":
             r = bd.obtener("ausencias", id_registro)
             if r["etapa"] == ausencias.ETAPAS[-1]:
@@ -787,236 +672,14 @@ class Api:
                 cambios["fecha_cierre"] = date.today().isoformat()
             bd.guardar("ausencias", cambios, id_registro)
             return {"mensaje": f"Pasó a {nueva}.", "recargar": id_registro}
-        if nombre == "marcar_recibido":
-            bd.guardar("embudo", {"asistencia": "Asistió"}, id_registro)
-            return {"mensaje": "Marcado como recibido.", "recargar": id_registro}
-        if nombre == "registrar_resultado":
-            r = bd.obtener("embudo", id_registro)
-            fecha = logica.formatear(r["fecha"]) if r["fecha"] else ""
-            heredar = [{"id": None, "archivo": x["archivo"], "origen": None,
-                        "nombre": _nombre_visible(x["archivo"]), "categoria": x["categoria"]}
-                       for x in bd.adjuntos_de("embudo", r["id"])]
-            if r["etapa"] == "Entrevista":
-                return {"navegar": {"modulo": "entrevistas", "valores": {
-                    "candidato": r["nombre_completo"], "telefono": r["telefono"] or "",
-                    "puesto": r.get("plaza") or "", "fecha": fecha,
-                    "hora": logica.formatear_hora(r["hora"]) if r["hora"] else ""},
-                    "heredar": heredar}}
-            if r["etapa"] == HABIL:
-                return {"navegar": {"ficha": {"candidato": r["nombre_completo"], "fecha": fecha,
-                                              "puesto": r.get("plaza") or ""},
-                                    "heredar": heredar}}
-            return {"navegar": {"psicometrica": {"candidato": r["nombre_completo"],
-                                                 "fecha": r["fecha"]}}}
-        if nombre == "descartar":
-            bd.guardar("embudo", {"estado": "No aprobado", "motivo": (extra.get("motivo") or "").strip() or None,
-                                  "fecha_descarte": date.today().isoformat()}, id_registro)
-            return {"mensaje": "Candidato pasó a No aprobados.", "limpiar": True}
-        if nombre == "reactivar":
-            bd.guardar("embudo", {"estado": "Activo", "motivo": None, "fecha_descarte": None},
-                       id_registro)
-            return {"mensaje": "Candidato regresó al embudo. Revisa su fecha y hora.",
-                    "limpiar": True}
-        if nombre == "descartar_registro":
-            registro = bd.obtener(tabla, id_registro)
-            if tabla == "entrevistas":
-                etapa = "Entrevista"
-                bd.guardar("entrevistas", {"resultado": "No aprobado"}, id_registro)
-            else:
-                etapa = registro.get("tipo_prueba") or ETAPAS[0]
-            bd.descartar_candidato(registro["candidato"], etapa, (extra.get("motivo") or "").strip(),
-                                   registro.get("telefono"))
-            return {"mensaje": "Candidato pasó a No aprobados.", "limpiar": True}
-        if nombre == "pasar_entrevista":
-            nombre_c = bd.obtener("pruebas", id_registro)["candidato"]
-            bd.confirmar_asistencia(nombre_c, False)
-            destino = bd.pasar_a_entrevista(nombre_c)
-            return {"navegar": {"modulo": "embudo", "id": destino},
-                    "mensaje": "Está en Entrevista. Escribe la fecha y la hora y guarda."}
         raise ValueError(f"Acción desconocida: {nombre}")
 
-    @seguro
-    def guardar_psicometrica(self, candidato, puntaje, id_registro=None, fecha=None):
-        candidato = (candidato or "").strip()
-        if not candidato:
-            raise ValueError("Escribe el nombre del candidato.")
-        datos = {"candidato": candidato, "tipo_prueba": PSICO,
-                 "puntaje": (puntaje or "").strip() or None,
-                 "fecha": fecha or date.today().isoformat(),
-                 "fecha_prueba": date.today().isoformat()}
-        nuevo = bd.guardar("pruebas", datos, id_registro)
-        bd.confirmar_asistencia(candidato, False)
-        return {"id": nuevo, "mensaje": "Prueba psicométrica guardada."}
-
-    @seguro
-    def psicometrica(self, id_registro):
-        r = bd.obtener("pruebas", id_registro)
-        return {"candidato": r["candidato"], "puntaje": r.get("puntaje") or "", "fecha": r["fecha"]}
-
     # ------------------------------------------------------------------ ficha de evaluación
-    @seguro
-    def ficha(self, id_registro=None, prefijo=None):
-        prefijo = prefijo or {}
-        reg = bd.obtener("pruebas", id_registro) if id_registro else None
-        if id_registro and reg is None:
-            raise ValueError("La prueba ya no existe.")
-        detalle = ev.desde_texto((reg or {}).get("detalle"))
-        hoy = date.today().isoformat()
-        r = {
-            "id": id_registro, "escala": ev.ESCALA, "detalle": detalle,
-            "candidato": (reg or {}).get("candidato") or prefijo.get("candidato", ""),
-            "puesto": (reg or {}).get("puesto") or prefijo.get("puesto", ""),
-            "fecha": logica.formatear((reg or {}).get("fecha")) if reg and reg.get("fecha")
-            else prefijo.get("fecha", logica.formatear(hoy)),
-            "fecha_prueba": logica.formatear(reg["fecha_prueba"]) if reg and reg.get("fecha_prueba") else "",
-            "observaciones": (reg or {}).get("observaciones") or "",
-            "adjuntos": self._adjuntos_de("pruebas", id_registro) if id_registro else [],
-            "globales": {sec["nombre"]: sec["global"] for sec in ev.SECCIONES if sec["global"]},
-        }
-        return r
-
-    @seguro
-    def ficha_calcular(self, detalle):
-        """Resultados por sección y promedio, para mostrarlos mientras se escribe."""
-        d = self._detalle_leido(detalle, estricto=False)
-        secciones = []
-        for s in d["secciones"]:
-            res = ev.resultado(s)
-            secciones.append(None if res is None else {"puntos": res[0], "maximo": res[1],
-                                                       "fraccion": res[2]})
-        p = ev.promedio(d)
-        return {"secciones": secciones, "promedio": p}
-
-    def _detalle_leido(self, detalle, estricto):
-        resultado = ev.vacio()
-        previas = {s["nombre"]: s for s in detalle.get("secciones", [])}
-        for sec in resultado["secciones"]:
-            previa = previas.get(sec["nombre"], {})
-            glob = previa.get("global")
-            try:
-                sec["global"] = ev.leer_nota(str(glob) if glob is not None else "", 10)
-            except ValueError as e:
-                if estricto:
-                    raise ValueError(f"{sec['nombre']}: {e}")
-                sec["global"] = None
-            notas = {c["criterio"]: c.get("calificacion") for c in previa.get("criterios", [])}
-            for c in sec["criterios"]:
-                v = notas.get(c["criterio"])
-                try:
-                    c["calificacion"] = ev.leer_nota("" if v is None else str(v), c["maximo"])
-                except ValueError as e:
-                    if estricto:
-                        raise ValueError(f"{c['criterio']}: {e}")
-                    c["calificacion"] = None
-        resultado["pendientes"] = detalle.get("pendientes", "") or ""
-        return resultado
-
-    @seguro
-    def ficha_guardar(self, datos, forzar=None):
-        forzar = forzar or []
-        candidato = (datos.get("candidato") or "").strip()
-        if not candidato:
-            raise ValueError("Falta completar: Candidato.")
-        t_eval, t_hecha = (datos.get("fecha") or "").strip(), (datos.get("fecha_prueba") or "").strip()
-        fecha, hecha = logica.a_iso(t_eval), logica.a_iso(t_hecha)
-        if (t_eval and not fecha) or (t_hecha and not hecha):
-            raise ValueError("Fecha no válida. Usa dd/mm/aaaa.")
-        detalle = self._detalle_leido(datos["detalle"], estricto=True)
-        con_notas = ev.promedio(detalle) is not None
-        if con_notas and not hecha:
-            hecha = date.today().isoformat()
-        fecha = fecha or hecha
-        if not fecha:
-            raise ValueError("Falta la fecha de evaluación.")
-        if hecha and hecha > date.today().isoformat():
-            raise ValueError("La fecha de la prueba no puede ser futura: es el día que la hizo.")
-        id_actual = datos.get("id")
-        if hecha and not con_notas and "sin_notas" not in forzar:
-            return {"pregunta": "Indicaste que ya la hizo pero no escribiste calificaciones.\n"
-                                "¿Guardar así?", "clave": "sin_notas"}
-        if not id_actual and "repetida" not in forzar and any(
-                p["fecha"] == fecha and p["candidato"].strip().lower() == candidato.lower()
-                and p.get("tipo_prueba") == HABIL for p in bd.listar("pruebas")):
-            return {"pregunta": f"{candidato} ya tiene una prueba de habilidades en esa fecha.\n"
-                                "¿Guardar otra de todos modos?", "clave": "repetida"}
-        detalle["pendientes"] = (datos.get("detalle") or {}).get("pendientes", "").strip()
-        registro = {"candidato": candidato, "puesto": (datos.get("puesto") or "").strip() or None,
-                    "fecha": fecha, "fecha_prueba": hecha or None, "tipo_prueba": HABIL,
-                    "puntaje": ev.texto_puntaje(detalle),
-                    "observaciones": (datos.get("observaciones") or "").strip() or None,
-                    "detalle": ev.a_texto(detalle)}
-        adjuntos = datos.get("adjuntos") or []
-        copiadas = []
-        try:
-            _copiar_adjuntos(False, adjuntos, copiadas)  # primero los archivos: si uno falla, no se guarda nada a medias
-            nuevo = bd.guardar("pruebas", registro, id_actual)
-            actuales = {a["id"] for a in adjuntos if a.get("id")}
-            for previo in bd.adjuntos_de("pruebas", nuevo):
-                if previo["id"] not in actuales:
-                    bd.quitar_adjunto(previo["id"])
-            for a in adjuntos:
-                if not a.get("id"):
-                    bd.agregar_adjunto("pruebas", nuevo, a["archivo"], a.get("categoria", "Otro"))
-        except BaseException:
-            _deshacer_copias(copiadas)
-            raise
-        if hecha:
-            bd.confirmar_asistencia(candidato, False)
-        else:
-            bd.reagendar_prueba(candidato, fecha)
-        return {"guardado": nuevo}
-
     # ------------------------------------------------------------------ importar pruebas
-    @seguro
-    def plantilla_importacion(self):
-        ruta = self._dialogo("guardar", nombre="plantilla_pruebas.xlsx",
-                             tipos=("Excel (*.xlsx)", "JSON (*.json)"))
-        if not ruta:
-            return None
-        importador.crear_plantilla(ruta)
-        return {"mensaje": "Plantilla guardada.", "ruta": ruta}
-
-    @seguro
-    def importar_previa(self):
-        ruta = self._dialogo("abrir", tipos=("Excel, JSON o CSV (*.xlsx;*.xlsm;*.json;*.csv)",))
-        if not ruta:
-            return None
-        validas, errores = importador.cargar_archivo(ruta)
-        nuevas, repetidas = importador.separar_repetidas(validas)
-        self._importacion = nuevas
-
-        def f(d):
-            return {"candidato": d["candidato"], "puesto": d.get("puesto") or "",
-                    "fecha": logica.formatear(d["fecha"]), "tipo": d.get("tipo_prueba") or "",
-                    "puntaje": d.get("puntaje") or ""}
-        return {"archivo": os.path.basename(ruta), "nuevas": [f(d) for d in nuevas],
-                "repetidas": len(repetidas), "errores": [[n, e] for n, e in errores]}
-
-    @seguro
-    def importar_confirmar(self):
-        nuevas = getattr(self, "_importacion", [])
-        n = importador.guardar_pruebas(nuevas)
-        self._importacion = []
-        return {"mensaje": f"{n} pruebas importadas."}
-
     # ------------------------------------------------------------------ resumen
     @seguro
     def resumen(self):
         hoy = date.today()
-        embudo = bd.listar("embudo")
-        pruebas = bd.listar("pruebas")
-        activos = agenda.elementos(embudo, pruebas)
-        datos = agenda.resumen(activos, hoy)
-
-        def item(r):
-            return {"nombre": r["nombre_completo"], "etapa": r["etapa"],
-                    "tipo": agenda.tipo(r["etapa"]), "hora": logica.formatear_hora(r["hora"])
-                    if r.get("hora") else "", "telefono": r.get("telefono") or "",
-                    "recibido": r.get("asistencia") == "Asistió", "id": r.get("id"),
-                    "origen": r.get("origen", "embudo")}
-        atras = [dict(item(r), fecha=logica.formatear(r["fecha"]),
-                      dias=agenda.dias_atraso(r, hoy), texto=agenda.texto_dias(agenda.dias_atraso(r, hoy)))
-                 for r in datos["atrasados"]]
         falt = bd.pendientes()
         proximos = []
         for emp in bd.listar("empleados"):
@@ -1028,15 +691,6 @@ class Api:
         vacaciones = bd.listar("vacaciones")
         aus = bd.listar("ausencias")
         empleados = bd.listar("empleados")
-        ficha_ranking = ranking.clasificar(embudo, pruebas, bd.listar("entrevistas"))
-        # tendencia: pruebas y entrevistas agendadas en los próximos 14 días
-        dias = []
-        for i in range(14):
-            d = hoy + timedelta(days=i)
-            delDia = [r for r in activos if r.get("fecha") == d.isoformat()]
-            dias.append({"fecha": d.isoformat(), "etiqueta": f"{d.day}/{d.month}",
-                         "pruebas": sum(1 for r in delDia if agenda.tipo(r["etapa"]) == "Prueba"),
-                         "entrevistas": sum(1 for r in delDia if agenda.tipo(r["etapa"]) == "Entrevista")})
         por_mes = [0] * 12
         for v in vacaciones:
             f = str(v.get("fecha_inicio") or "")
@@ -1046,12 +700,7 @@ class Api:
         for e in empleados:
             deptos[e.get("departamento") or "Sin departamento"] = deptos.get(
                 e.get("departamento") or "Sin departamento", 0) + 1
-        notas = [f for f in ficha_ranking if f["nota"] is not None]
         return {
-            "hoy": [item(r) for r in datos["hoy"]], "manana": [item(r) for r in datos["manana"]],
-            "conteo_hoy": datos["conteo_hoy"], "conteo_manana": datos["conteo_manana"],
-            "por_venir": datos["por_venir"], "total_por_venir": datos["total_por_venir"],
-            "total_activos": datos["total_activos"], "atrasados": atras,
             "pendientes": {"total": len(falt), "primeros": [
                 {"tabla": p["tabla"], "id": p["id"], "referencia": p["referencia"],
                  "modulo": p["modulo"]} for p in falt[:4]]},
@@ -1061,11 +710,6 @@ class Api:
                                                 if str(v.get("fecha_inicio", "")).startswith(str(hoy.year))),
                          "ausencias_abiertas": sum(1 for a in aus if a.get("etapa") != ausencias.ETAPAS[-1])},
             "graficas": {
-                "agenda": dias,
-                "embudo": [{"etiqueta": e, "valor": sum(1 for r in activos if r["etapa"] == e)}
-                           for e in ETAPAS],
-                "ranking": [{"etiqueta": f["candidato"], "valor": f["nota"], "plaza": f["plaza"]}
-                            for f in notas[:8]],
                 "ausencias": [{"etiqueta": e, "valor": sum(1 for a in aus if a.get("etapa") == e)}
                               for e in ausencias.ETAPAS],
                 "vacaciones_mes": [{"etiqueta": m[:3].capitalize(), "valor": por_mes[i]}
@@ -1074,40 +718,39 @@ class Api:
                                         key=lambda x: -x["valor"])},
         }
 
-    # ------------------------------------------------------------------ ranking
-    def _ranking(self, plaza, incluir):
-        return ranking.clasificar(bd.listar("embudo"), bd.listar("pruebas"), bd.listar("entrevistas"),
-                                  None if plaza in (None, "", "Todas las plazas") else plaza, incluir)
-
     @seguro
-    def ranking(self, plaza=None, incluir=False):
-        todas = ranking.mejores_por_plaza(bd.listar("embudo"), bd.listar("pruebas"),
-                                          bd.listar("entrevistas"))
-        return {"plazas": ranking.PLAZAS + [ranking.SIN_PLAZA],
-                "mejores": [{"plaza": p, "candidatos": v["candidatos"],
-                             "mejor": None if v["mejor"] is None else
-                             {"candidato": v["mejor"]["candidato"], "nota": v["mejor"]["nota"]}}
-                            for p, v in todas.items()],
-                "filas": [{"posicion": f["posicion"], "candidato": f["candidato"], "plaza": f["plaza"],
-                           "nota": f["nota"], "etapa": f["etapa"], "entrevista": f["entrevista"]}
-                          for f in self._ranking(plaza, incluir)]}
-
-    @seguro
-    def exportar_ranking(self, plaza=None, incluir=False):
-        from openpyxl import Workbook
-        ruta = self._dialogo("guardar", nombre="ranking_candidatos.xlsx", tipos=("Excel (*.xlsx)",))
-        if not ruta:
-            return None
-        libro = Workbook()
-        hoja = libro.active
-        hoja.title = "Ranking"
-        hoja.append(["#", "Candidato", "Plaza", "Nota (%)", "Etapa", "Entrevista"])
-        for f in self._ranking(plaza, incluir):
-            hoja.append([f["posicion"], f["candidato"], f["plaza"], f["nota"], f["etapa"], f["entrevista"]])
-        for letra, ancho in zip("ABCDEF", (6, 30, 26, 10, 24, 18)):
-            hoja.column_dimensions[letra].width = ancho
-        libro.save(ruta)
-        return {"mensaje": "Ranking exportado.", "ruta": ruta}
+    def agenda_resumen(self):
+        """Lo que pasa hoy y mañana: pruebas, entrevistas, firmas, cumpleaños y actividades."""
+        hoy = date.today()
+        dias = {"hoy": hoy, "manana": hoy + timedelta(days=1)}
+        cands = bd.listar("candidatos")
+        salida = {k: {} for k in dias}
+        por_etapa = (("pruebas", ("Nuevo", "En evaluación"), "fecha_prueba", "horario_prueba"),
+                     ("entrevistas", ("Entrevista",), "fecha_entrevista", "hora_entrevista"),
+                     ("firmas", ("Firma de documentos",), "fecha_firma", "hora_firma"))
+        for clave, estados, campo_f, campo_h in por_etapa:
+            for k, d in dias.items():
+                lista = [{"id": c["id"], "nombre": c["nombre"], "detalle": c.get("puesto") or "",
+                          "hora": c.get(campo_h) or "", "estado": c["estado"]}
+                         for c in cands if c["estado"] in estados and c.get(campo_f) == d.isoformat()]
+                salida[k][clave] = sorted(lista, key=lambda x: (x["hora"] or "99", x["nombre"]))
+        for k, d in dias.items():
+            lista = []
+            for emp in bd.listar("empleados"):
+                r = logica.proximo_cumpleanos(emp["fecha_cumpleanos"], hoy) if emp.get("fecha_cumpleanos") else None
+                if r and r[0] == d:
+                    lista.append({"id": emp["id"], "nombre": emp["nombre_completo"],
+                                  "detalle": emp.get("departamento") or "", "hora": "", "estado": ""})
+            salida[k]["cumpleanos"] = sorted(lista, key=lambda x: x["nombre"])
+            acts = []
+            for p in bd.listar("programacion"):
+                ini = p.get("fecha_inicio") or ""
+                fin = p.get("fecha_fin") or ini
+                if ini and ini <= d.isoformat() <= fin and p.get("estado") != "Completada":
+                    acts.append({"id": p["id"], "nombre": p["actividad"],
+                                 "detalle": p.get("responsable") or "", "hora": "", "estado": p.get("estado") or ""})
+            salida[k]["actividades"] = acts
+        return salida
 
     # ------------------------------------------------------------------ pendientes
     @seguro
@@ -1483,8 +1126,7 @@ class Api:
     @seguro
     def insignias(self):
         hoy = date.today()
-        datos = agenda.resumen(agenda.elementos(bd.listar("embudo"), bd.listar("pruebas")), hoy)
-        return {"atrasados": len(datos["atrasados"]), "pendientes": len(bd.pendientes()),
+        return {"pendientes": len(bd.pendientes()),
                 "cumpleanos": sum(1 for p in self._cumpleanos(hoy)[0] if p["aviso"])}
 
     @seguro
@@ -1561,6 +1203,7 @@ class Api:
                 "horario_prueba": c.get("horario_prueba") or "",
                 "fecha_entrevista": c.get("fecha_entrevista") or "",
                 "hora_entrevista": c.get("hora_entrevista") or "",
+                "fecha_firma": c.get("fecha_firma") or "", "hora_firma": c.get("hora_firma") or "",
                 "observaciones": c.get("observaciones") or "",
                 "pendientes": c.get("pendientes") or "", "motivo": c.get("motivo") or "",
                 "grupo": f["grupo"], "comparable": f["comparable"], "ranking": f["ranking"],
@@ -1580,8 +1223,8 @@ class Api:
                 "nombre": "", "puesto": sel.PUESTOS[0], "fecha_aplicacion": date.today().isoformat(),
                 "telefono": "", "asistencia": sel.ASISTENCIAS[0], "correo": "", "fuente": sel.FUENTES[0],
                 "ronda": sel.RONDAS[0], "estado": "Nuevo", "fecha_prueba": "", "horario_prueba": "",
-                "fecha_entrevista": "", "hora_entrevista": "", "observaciones": "", "pendientes": "",
-                "motivo": ""}}
+                "fecha_entrevista": "", "hora_entrevista": "", "fecha_firma": "", "hora_firma": "",
+                "observaciones": "", "pendientes": "", "motivo": ""}}
         c = bd.obtener("candidatos", id_registro)
         if c is None:
             raise ValueError("El candidato ya no existe.")
@@ -1628,12 +1271,12 @@ class Api:
         d["asistencia"] = sel.asistencia_normal(valores.get("asistencia"))
         d["ronda"] = valores.get("ronda") if valores.get("ronda") in sel.RONDAS else sel.RONDAS[0]
         d["estado"] = sel.estado_normal(valores.get("estado")) or "Nuevo"
-        for k in ("fecha_aplicacion", "fecha_prueba", "fecha_entrevista"):
+        for k in ("fecha_aplicacion", "fecha_prueba", "fecha_entrevista", "fecha_firma"):
             crudo = valores.get(k)
             d[k] = sel.fecha_normal(crudo) if crudo else None
             if crudo and not d[k]:
                 raise ValueError("Revisa la fecha: usa día/mes/año.")
-        for k in ("horario_prueba", "hora_entrevista"):
+        for k in ("horario_prueba", "hora_entrevista", "hora_firma"):
             crudo = valores.get(k)
             d[k] = sel.hora_normal(crudo) if crudo else ""
             if crudo and not d[k]:
@@ -1674,9 +1317,9 @@ class Api:
         return True
 
     @seguro
-    def candidato_estado(self, id_registro, estado, motivo="", fecha_entrevista="", hora_entrevista=""):
-        """Mueve al candidato de etapa. Reglas: pasar a Entrevista o Finalista exige que ya tenga una nota
-        (si viene de Nuevo o En evaluación) y pasar a Entrevista exige fecha y hora de la entrevista."""
+    def candidato_estado(self, id_registro, estado, motivo="", fecha="", hora=""):
+        """Mueve al candidato de etapa. Para pasar a Entrevista o a Firma de documentos (viniendo de
+        Nuevo o En evaluación) ya debe tener una nota, y esas dos etapas piden fecha y hora."""
         c = bd.obtener("candidatos", id_registro)
         if c is None:
             raise ValueError("El candidato ya no existe.")
@@ -1685,33 +1328,36 @@ class Api:
             raise ValueError("Estado no válido.")
         datos = {"estado": estado, "motivo": (motivo or "").strip() if estado in sel.CERRADOS else ""}
         avisos = []
-        if estado in ("Entrevista", "Finalista", "Contratado"):
+        if estado in ("Entrevista", "Firma de documentos", "Finalizado"):
             datos["ronda"] = "Segunda"
-        if estado in ("Entrevista", "Finalista") and c["estado"] in ("Nuevo", "En evaluación"):
+        if estado in ("Entrevista", "Firma de documentos") and c["estado"] in ("Nuevo", "En evaluación"):
             if sel.resumen_evaluacion(c.get("evaluacion"))["hechas"] == 0:
                 raise ValueError(f"{c['nombre']} todavía no tiene ninguna nota. Primero usa «Evaluar»; "
                                  f"mientras tanto se queda en {c['estado']}.")
-        if estado == "Entrevista":
-            fecha = sel.fecha_normal(fecha_entrevista) if fecha_entrevista else c.get("fecha_entrevista")
-            if fecha_entrevista and not fecha:
-                raise ValueError("Revisa la fecha de la entrevista: usa día/mes/año.")
-            hora = sel.hora_normal(hora_entrevista) if hora_entrevista else c.get("hora_entrevista")
-            if hora_entrevista and not hora:
-                raise ValueError("Revisa la hora de la entrevista (por ejemplo 15:00).")
-            if not fecha or not hora:
-                raise ValueError("Indica la fecha y la hora de la entrevista.")
-            datos["fecha_entrevista"], datos["hora_entrevista"] = fecha, hora
-            otros = [x for x in bd.listar("candidatos") if x["id"] != id_registro]
-            n, cap = sel.cupo_entrevistas(otros, fecha)
-            if n >= cap:
-                avisos.append(f"Ese día ya hay {n} entrevistas (capacidad {cap}).")
-            cambios = sel.cambios_de_agenda(c, {**c, **datos})
-            bd.guardar("candidatos", datos, id_registro)
-            for tipo, a, b in cambios:
-                bd.agregar_historial(id_registro, tipo, a[0], a[1],
-                                     f"Entrevista agendada para {sel.formato_agenda(a)}; "
-                                     f"se reagendó para {sel.formato_agenda(b)}")
-            return {"avisos": avisos}
+        if estado in ("Entrevista", "Firma de documentos"):
+            clave = "entrevista" if estado == "Entrevista" else "firma"
+            texto = "la entrevista" if estado == "Entrevista" else "la firma de documentos"
+            fecha_n = sel.fecha_normal(fecha) if fecha else c.get(f"fecha_{clave}")
+            if fecha and not fecha_n:
+                raise ValueError(f"Revisa la fecha de {texto}: usa día/mes/año.")
+            hora_n = sel.hora_normal(hora) if hora else c.get(f"hora_{clave}")
+            if hora and not hora_n:
+                raise ValueError(f"Revisa la hora de {texto} (por ejemplo 15:00).")
+            if not fecha_n or not hora_n:
+                raise ValueError(f"Indica la fecha y la hora de {texto}.")
+            datos[f"fecha_{clave}"], datos[f"hora_{clave}"] = fecha_n, hora_n
+            if estado == "Entrevista":
+                otros = [x for x in bd.listar("candidatos") if x["id"] != id_registro]
+                n, cap = sel.cupo_entrevistas(otros, fecha_n)
+                if n >= cap:
+                    avisos.append(f"Ese día ya hay {n} entrevistas (capacidad {cap}).")
+                cambios = sel.cambios_de_agenda(c, {**c, **datos})
+                bd.guardar("candidatos", datos, id_registro)
+                for tipo, a, b in cambios:
+                    bd.agregar_historial(id_registro, tipo, a[0], a[1],
+                                         f"Entrevista agendada para {sel.formato_agenda(a)}; "
+                                         f"se reagendó para {sel.formato_agenda(b)}")
+                return {"avisos": avisos}
         bd.guardar("candidatos", datos, id_registro)
         return {"avisos": avisos}
 
@@ -1746,7 +1392,32 @@ class Api:
                 "detalle": ev.desde_texto(c.get("evaluacion")),
                 "observaciones": c.get("observaciones") or "",
                 "fecha_entrevista": c.get("fecha_entrevista") or "", "hora_entrevista": c.get("hora_entrevista") or "",
+                "fecha_firma": c.get("fecha_firma") or "", "hora_firma": c.get("hora_firma") or "",
                 "recomendacion": c.get("recomendacion") or "", "lectura": c.get("lectura") or ""}
+
+    def _detalle_leido(self, detalle, estricto):
+        resultado = ev.vacio()
+        previas = {s["nombre"]: s for s in detalle.get("secciones", [])}
+        for sec in resultado["secciones"]:
+            previa = previas.get(sec["nombre"], {})
+            glob = previa.get("global")
+            try:
+                sec["global"] = ev.leer_nota(str(glob) if glob is not None else "", 10)
+            except ValueError as e:
+                if estricto:
+                    raise ValueError(f"{sec['nombre']}: {e}")
+                sec["global"] = None
+            notas = {c["criterio"]: c.get("calificacion") for c in previa.get("criterios", [])}
+            for c in sec["criterios"]:
+                v = notas.get(c["criterio"])
+                try:
+                    c["calificacion"] = ev.leer_nota("" if v is None else str(v), c["maximo"])
+                except ValueError as e:
+                    if estricto:
+                        raise ValueError(f"{c['criterio']}: {e}")
+                    c["calificacion"] = None
+        resultado["pendientes"] = detalle.get("pendientes", "") or ""
+        return resultado
 
     @seguro
     def evaluacion_calcular(self, detalle):
@@ -1781,7 +1452,7 @@ class Api:
     def matriz(self):
         cands, filas = self._matriz_filas()
         ua, ub = self._umbrales()
-        activos = [f for f in filas if f["estado"] in sel.ACTIVOS or f["estado"] == "Contratado"]
+        activos = [f for f in filas if f["estado"] in sel.ACTIVOS or f["estado"] == "Finalizado"]
         return {"filas": filas, "umbral_a": ua, "umbral_b": ub,
                 "pruebas": [[k, n] for k, n in sel.PRUEBAS],
                 "faltan": [f for f in filas if f["estado"] in sel.ACTIVOS and f["falta"]
@@ -1947,7 +1618,7 @@ class Api:
                 d += timedelta(days=1)
         for c in bd.listar("candidatos"):
             f = c.get("fecha_entrevista")
-            if f and f.startswith(mes) and c["estado"] in sel.ACTIVOS + ["Contratado"]:
+            if f and f.startswith(mes) and c["estado"] in sel.ACTIVOS + ["Finalizado"]:
                 dias.setdefault(f, {"actividades": [], "entrevistas": []})["entrevistas"].append(
                     {"id": c["id"], "nombre": c["nombre"], "hora": c.get("hora_entrevista") or ""})
         try:

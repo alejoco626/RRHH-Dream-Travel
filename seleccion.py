@@ -14,10 +14,12 @@ from datetime import date, datetime, time
 import evaluacion as ev
 
 # ---------------------------------------------------------------- listas del libro
-ESTADOS = ["Nuevo", "En evaluación", "Entrevista", "Finalista", "Contratado", "Descartado",
+ESTADOS = ["Nuevo", "En evaluación", "Entrevista", "Firma de documentos", "Finalizado", "Descartado",
            "Declinó"]
-ACTIVOS = ["Nuevo", "En evaluación", "Entrevista", "Finalista"]
-CERRADOS = ["Contratado", "Descartado", "Declinó"]
+ACTIVOS = ["Nuevo", "En evaluación", "Entrevista", "Firma de documentos"]
+CERRADOS = ["Finalizado", "Descartado", "Declinó"]
+# nombres que se usaban antes (libros y respaldos viejos)
+ESTADOS_ANTIGUOS = {"finalista": "Firma de documentos", "contratado": "Finalizado"}
 ASISTENCIAS = ["Sin contactar", "Enviar link", "Pendiente de confirmar", "Confirmada",
                "Reagendar", "No respondió", "De baja"]
 RONDAS = ["Primera", "Segunda"]
@@ -165,6 +167,8 @@ def asistencia_normal(v):
 
 def estado_normal(v):
     t = sin_acentos(limpiar(v)).lower()
+    if t in ESTADOS_ANTIGUOS:
+        return ESTADOS_ANTIGUOS[t]
     for e in ESTADOS:
         if sin_acentos(e).lower() == t:
             return e
@@ -329,9 +333,9 @@ def clasificar_estado(c, hay_evaluacion=False, resultado_eval=None):
     estado = estado_normal(c.get("estado"))
     asist = c.get("asistencia") or ""
     if "capacitacion" in obs or ("ya realizo la entrevista" in obs and estado == "Entrevista"):
-        return "Contratado", "En capacitación: ya hizo la entrevista"
-    if estado == "Contratado":
-        return "Contratado", ""
+        return "Finalizado", "En capacitación: ya hizo la entrevista"
+    if estado == "Finalizado":
+        return "Finalizado", ""
     descartar = ("no prosigue", "se descarta", "descartad", "no veo que pueda",
                  "dificultades en las pruebas", "no pudo desarrollar")
     if any(p in obs for p in descartar) or str(c.get("fecha_entrevista_texto") or "").lower().replace(
@@ -343,7 +347,7 @@ def clasificar_estado(c, hay_evaluacion=False, resultado_eval=None):
                 "no se presento a entrevista", "ya consiguio")
     if any(p in obs for p in declinar) and not (asist == "Reagendar" and estado in ACTIVOS):
         return "Declinó", "No continúa por decisión propia o no respondió"
-    if asist == "De baja" and estado not in ("Entrevista", "Finalista"):
+    if asist == "De baja" and estado not in ("Entrevista", "Firma de documentos"):
         return "Declinó", "Se dio de baja"
     if asist == "De baja":
         return "Declinó", "Se dio de baja antes de continuar"
@@ -363,7 +367,7 @@ def ronda_de(c, estado):
         r = c["ronda"]
     else:
         r = "Primera"
-    if estado in ("Entrevista", "Finalista", "Contratado") or c.get("fecha_entrevista"):
+    if estado in ("Entrevista", "Firma de documentos", "Finalizado") or c.get("fecha_entrevista"):
         return "Segunda"
     return r
 

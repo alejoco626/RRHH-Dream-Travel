@@ -7,7 +7,7 @@ const fmtH = (hhmm) => { if (!hhmm) return ""; const [hh, mm] = hhmm.split(":").
 const pct = (v) => (v === null || v === undefined ? "—" : Math.round(v * 100) + " %");
 let cfgSel = null;
 async function configSel() { if (!cfgSel) cfgSel = await llamar("sel_config"); return cfgSel; }
-const claseEstado = (e) => ({ "Nuevo": "", "En evaluación": "av", "Entrevista": "az", "Finalista": "ok", "Contratado": "ok", "Descartado": "mal", "Declinó": "mal" }[e] || "");
+const claseEstado = (e) => ({ "Nuevo": "", "En evaluación": "av", "Entrevista": "az", "Firma de documentos": "ok", "Finalizado": "ok", "Descartado": "mal", "Declinó": "mal" }[e] || "");
 const claseGrupo = (g) => (g && g.startsWith("A") ? "ok" : g && g.startsWith("B") ? "av" : g && g.startsWith("C") ? "mal" : "");
 const claseAsist = (a) => (a === "Confirmada" ? "ok" : ["De baja", "No respondió"].includes(a) ? "mal" : ["Reagendar", "Pendiente de confirmar", "Enviar link"].includes(a) ? "av" : "");
 const claseSit = (s) => ({ "Atrasada": "mal", "Hoy": "av", "Próxima": "az", "Cerrada": "" }[s] || "");
@@ -42,20 +42,25 @@ function selectDe(opciones, valor, extra) { const s = h("select", extra || {}, o
 function sinFilas(t) { return h("div", { class: "vacio" }, t); }
 function skTabla() { return h("div", { class: "tarjeta" }, esqueleto(8)); }
 
-/* ---------- mover de etapa: pide motivo al cerrar y fecha/hora al pasar a Entrevista ---------- */
-async function pedirEntrevista(f) {
-  const fecha = h("input", { placeholder: "dd/mm/aaaa", value: f.fecha_entrevista ? fmtF(f.fecha_entrevista) : "" }); mascaraFecha(fecha);
-  const hora = h("input", { placeholder: "15:00", value: f.hora_entrevista || "" });
-  const cuerpo = h("div", { class: "rejilla" }, campoF("Fecha de la entrevista", fecha, {}), campoF("Hora", hora, {}),
-    h("p", { class: "tenue completo" }, "La entrevista queda registrada en Candidatos, en Entrevistas y en el Resumen."));
-  const ok = await modal(`Entrevista · ${f.nombre}`, cuerpo, [{ texto: "Cancelar", valor: false }, { texto: "Guardar y pasar a entrevista", tipo: "pri", valor: true, antes: () => { if (!fecha.value.trim() || !hora.value.trim()) { toast("Escribe la fecha y la hora de la entrevista.", "error"); return false; } return true; } }], { ancho: "460px" });
+/* ---------- mover de etapa: pide motivo al cerrar y fecha/hora en Entrevista y Firma de documentos ---------- */
+const DATOS_ETAPA = {
+  "Entrevista": { campoF: "fecha_entrevista", campoH: "hora_entrevista", texto: "la entrevista", titulo: "Entrevista" },
+  "Firma de documentos": { campoF: "fecha_firma", campoH: "hora_firma", texto: "la firma de documentos", titulo: "Firma de documentos" },
+};
+async function pedirFecha(f, nuevo) {
+  const d = DATOS_ETAPA[nuevo];
+  const fecha = h("input", { placeholder: "dd/mm/aaaa", value: f[d.campoF] ? fmtF(f[d.campoF]) : "" }); mascaraFecha(fecha);
+  const hora = h("input", { placeholder: "15:00", value: f[d.campoH] || "" });
+  const cuerpo = h("div", { class: "rejilla" }, campoF(`Fecha de ${d.texto}`, fecha, {}), campoF("Hora", hora, {}),
+    h("p", { class: "tenue completo" }, "Queda registrada en Candidatos, en su etapa y en el Resumen."));
+  const ok = await modal(`${d.titulo} · ${f.nombre}`, cuerpo, [{ texto: "Cancelar", valor: false }, { texto: "Guardar", tipo: "pri", valor: true, antes: () => { if (!fecha.value.trim() || !hora.value.trim()) { toast(`Escribe la fecha y la hora de ${d.texto}.`, "error"); return false; } return true; } }], { ancho: "460px" });
   return ok ? { fecha: fecha.value.trim(), hora: hora.value.trim() } : null;
 }
 async function moverEstado(f, nuevo, cfg) {
   let motivo = "", fecha = "", hora = "";
-  if (cfg.cerrados.includes(nuevo) && nuevo !== "Contratado") { motivo = await preguntar("Motivo", `¿Por qué pasa a «${nuevo}»? (opcional)`, f.motivo || "", true); if (motivo === null) return false; }
-  if ((nuevo === "Entrevista" || nuevo === "Finalista") && f.hechas === 0 && ["Nuevo", "En evaluación"].includes(f.estado)) { toast(`${f.nombre} todavía no tiene ninguna nota. Primero usa «Evaluar»; mientras tanto se queda en ${f.estado}.`, "error"); return false; }
-  if (nuevo === "Entrevista") { const e = await pedirEntrevista(f); if (!e) return false; fecha = e.fecha; hora = e.hora; }
+  if (cfg.cerrados.includes(nuevo) && nuevo !== "Finalizado") { motivo = await preguntar("Motivo", `¿Por qué pasa a «${nuevo}»? (opcional)`, f.motivo || "", true); if (motivo === null) return false; }
+  if (DATOS_ETAPA[nuevo] && f.hechas === 0 && ["Nuevo", "En evaluación"].includes(f.estado)) { toast(`${f.nombre} todavía no tiene ninguna nota. Primero usa «Evaluar»; mientras tanto se queda en ${f.estado}.`, "error"); return false; }
+  if (DATOS_ETAPA[nuevo]) { const e = await pedirFecha(f, nuevo); if (!e) return false; fecha = e.fecha; hora = e.hora; }
   const r = await intentar(() => llamar("candidato_estado", f.id, nuevo, motivo, fecha, hora)); if (r === undefined) return false;
   (r.avisos || []).forEach((a) => toast(a, "info"));
   toast(`${f.nombre}: ${nuevo}`); return true;
@@ -136,7 +141,6 @@ async function paginaCandidatos(m, ctx) {
     const histBox = h("details", { class: "hist-det" }, h("summary", {}, "Historial de esta persona"), esqueleto(2));
     intentar(() => llamar("candidato_obtener", id), true).then((o) => { if (o && est.id === id) histBox.replaceChildren(h("summary", {}, `Historial de esta persona (${o.historial.length})`), lineaHistorial(o.historial)); });
     detalle.replaceChildren(
-      h("div", { class: "franja" }),
       h("div", { class: "det-cab" }, h("h2", {}, f.nombre), h("div", {}, chip(f.estado, claseEstado(f.estado)), " ", chip(f.puesto, ""), f.ronda ? chip(f.ronda + " ronda", "") : null)),
       h("div", { class: "det-cuerpo scroll" },
         h("div", { class: "resultado-grande" }, h("div", {}, h("small", {}, "Promedio comparable"), h("b", {}, pct(f.comparable))), h("div", {}, h("small", {}, "Posición"), h("b", {}, f.ranking ? "#" + f.ranking : "—")), h("div", {}, h("small", {}, "Grupo"), chip(f.grupo.split(":")[0] === "Pendiente de evaluar" ? "Sin grupo" : f.grupo, claseGrupo(f.grupo)))),
@@ -148,6 +152,7 @@ async function paginaCandidatos(m, ctx) {
         fila("Teléfono", f.telefono), fila("Correo", f.correo), fila("Fuente", f.fuente), fila("Se postuló", fmtF(f.fecha_aplicacion)),
         fila("Prueba de habilidades", f.horario_prueba ? [fmtF(f.fecha_prueba), fmtH(f.horario_prueba)].filter(Boolean).join(" · ") : ""),
         fila("Entrevista", f.fecha_entrevista ? [fmtF(f.fecha_entrevista), fmtH(f.hora_entrevista)].filter(Boolean).join(" · ") : ""),
+        fila("Firma de documentos", f.fecha_firma ? [fmtF(f.fecha_firma), fmtH(f.hora_firma)].filter(Boolean).join(" · ") : ""),
         fila("Motivo", f.motivo), fila("Observaciones", f.observaciones), fila("Pendientes por confirmar", f.pendientes),
         h("div", { class: "dato" }, h("small", {}, "Mover a"), h("div", { class: "mover" }, cierres.map((e) => h("button", { class: "btn sec peq", onclick: () => cambiarEstado(f, e) }, e))))),
       h("div", { class: "acciones" },
@@ -184,6 +189,7 @@ async function paginaCandidatos(m, ctx) {
       campoF("Ronda", sl("ronda", cfg.rondas)), campoF("Estado", sl("estado", cfg.estados)),
       campoF("Fecha de la prueba", f("fecha_prueba")), campoF("Horario de la prueba", hr("horario_prueba")),
       campoF("Fecha de entrevista", f("fecha_entrevista")), campoF("Hora de entrevista", hr("hora_entrevista")),
+      campoF("Fecha de firma de documentos", f("fecha_firma")), campoF("Hora de firma", hr("hora_firma")),
       campoF("Observaciones", (ctl.observaciones = h("textarea", { value: v.observaciones || "" })), { completo: true }),
       campoF("Pendientes por confirmar", (ctl.pendientes = h("textarea", { value: v.pendientes || "", style: { minHeight: "46px" } })), { completo: true }),
       campoF("Motivo del cierre", motivo, { completo: true }));
@@ -278,7 +284,7 @@ async function abrirEvaluacion(id, cfg) {
     sugerencia = g.sugerencia; toast("Evaluación guardada"); return true;
   } }], { ancho: "820px", fijo: true });
   if (ok && sugerencia && (await confirmar(`Según el resultado, lo recomendado es pasar a «${sugerencia}». ¿Aplicarlo ahora?`, "Siguiente paso", false, "Sí, aplicar")))
-    await moverEstado({ id, nombre: r.nombre, fecha_entrevista: r.fecha_entrevista, hora_entrevista: r.hora_entrevista }, sugerencia, cfg);
+    await moverEstado({ id, nombre: r.nombre, fecha_entrevista: r.fecha_entrevista, hora_entrevista: r.hora_entrevista, fecha_firma: r.fecha_firma, hora_firma: r.hora_firma }, sugerencia, cfg);
 }
 
 /* ============================ MATRIZ Y RANKING ============================ */
@@ -292,7 +298,7 @@ async function paginaMatriz(m, ctx) {
   function pintar() {
     if (!datos) return;
     const q = bus.value.trim().toLowerCase(), act = filtro.value === "act";
-    const filas = datos.filas.filter((f) => (!act || ["Nuevo", "En evaluación", "Entrevista", "Finalista", "Contratado"].includes(f.estado)) && (!q || f.nombre.toLowerCase().includes(q)));
+    const filas = datos.filas.filter((f) => (!act || ["Nuevo", "En evaluación", "Entrevista", "Firma de documentos", "Finalizado"].includes(f.estado)) && (!q || f.nombre.toLowerCase().includes(q)));
     const cfg = datos;
     const falta = datos.faltan.filter((f) => !q || f.nombre.toLowerCase().includes(q));
     const celda = (v) => h("td", { class: "cel-p", style: v === null ? {} : { background: `color-mix(in srgb, ${v >= cfg.umbral_a ? "var(--ok)" : v >= cfg.umbral_b ? "var(--aviso)" : "var(--mal)"} ${Math.round(18 + v * 22)}%, transparent)` } }, v === null ? h("span", { class: "tenue" }, "—") : pct(v));
@@ -360,6 +366,29 @@ async function paginaReagendas(m, ctx) {
 }
 
 /* ============================ RESUMEN DEL PROCESO ============================ */
+/* ---- Agenda de hoy y mañana (Resumen) ---- */
+const AGENDA = [
+  { clave: "pruebas", ico: "📝", titulo: "Pruebas", ir: "etapa_pruebas" },
+  { clave: "entrevistas", ico: "🎤", titulo: "Entrevistas", ir: "etapa_entrevistas" },
+  { clave: "firmas", ico: "✍️", titulo: "Firma de documentos", ir: "etapa_firma" },
+  { clave: "cumpleanos", ico: "🎂", titulo: "Cumpleaños", ir: "cumpleanos" },
+  { clave: "actividades", ico: "📅", titulo: "Actividades", ir: "programacion" },
+];
+
+function tarjetasAgenda(a, ctx) {
+  const abrir = (t) => {
+    const lista = (dia, titulo) => h("div", {}, h("h3", { style: { margin: "0 0 6px" } }, `${titulo} · ${a[dia][t.clave].length}`),
+      a[dia][t.clave].length ? a[dia][t.clave].map((x) => h("div", { class: "item" }, h("span", {}, t.ico),
+        h("span", { class: "n" }, x.nombre), h("span", { class: "tenue" }, [x.hora, x.detalle].filter(Boolean).join(" · ")))) : h("div", { class: "tenue" }, "Nada programado."));
+    const cuerpo = h("div", { style: { width: "min(460px,86vw)", display: "grid", gap: "14px" } }, lista("hoy", "Hoy"), lista("manana", "Mañana"));
+    modal(`${t.ico} ${t.titulo}`, cuerpo, [{ texto: "Cerrar", valor: false }, { texto: "Ir a la sección", tipo: "pri", valor: true }]).then((v) => { if (v) ctx.ir(t.ir); });
+  };
+  return AGENDA.map((t) => h("button", { class: "agenda-it", onclick: () => abrir(t), title: "Ver el detalle" },
+    h("span", { class: "ag-ico" }, t.ico), h("span", { class: "ag-tit" }, t.titulo),
+    h("b", { class: "ag-hoy" }, a.hoy[t.clave].length), h("small", {}, "hoy"),
+    h("span", { class: "ag-man" }, `Mañana: ${a.manana[t.clave].length}`)));
+}
+
 async function paginaProceso(m, ctx, general) {
   const raiz = h("div", { class: "grid-res" });
   const pagina = h("div", { class: "pagina" }, cabecera(m.titulo, general ? "Personas reales del proceso, reagendas y lo que hay que atender" : "Cómo va la convocatoria: personas, resultados y lo que sigue"), h("div", { class: "scroll", style: { flex: 1, paddingRight: "6px" } }, raiz));
@@ -375,19 +404,20 @@ async function paginaProceso(m, ctx, general) {
       h("div", { class: "s6" }, tarjeta("Pendientes de completar", r.pendientes.total ? [r.pendientes.primeros.map((p) => h("div", { class: "item click", onclick: () => ctx.ir(p.tabla, { id: p.id }) }, h("span", { class: "n" }, p.referencia), h("span", { class: "s" }, p.modulo))), r.pendientes.total > 4 ? h("div", { class: "s", style: { color: "var(--sec)", paddingTop: "6px" } }, `y ${r.pendientes.total - 4} más`) : null] : h("div", { class: "vacio", style: { padding: "14px" } }, "Todo al día."), { color: "c2" }))];
   };
   pagina.refrescar = async () => {
-    if (!raiz.children.length) raiz.replaceChildren(...Array.from({ length: 4 }, () => h("div", { class: "tarjeta s3" }, esqueleto(3))));
+    if (!raiz.children.length) raiz.replaceChildren(h("div", { class: "s12 agenda" }, ...Array.from({ length: 5 }, () => h("div", { class: "agenda-it" }, esqueleto(3)))), ...Array.from({ length: 4 }, () => h("div", { class: "tarjeta s3" }, esqueleto(3))));
     const cfg = await configSel();
-    const [r, gen] = await Promise.all([intentar(() => llamar("proceso")), general ? intentar(() => llamar("resumen")) : null]); if (!r) return;
+    const [r, gen, ag] = await Promise.all([intentar(() => llamar("proceso")), general ? intentar(() => llamar("resumen")) : null, general ? intentar(() => llamar("agenda_resumen")) : null]); if (!r) return;
     const val = (lista, e) => (lista.find((x) => x.etiqueta === e) || { valor: 0 }).valor;
-    const activos = ["Nuevo", "En evaluación", "Entrevista", "Finalista"].reduce((a, e) => a + val(r.estados, e), 0);
-    const embudo = ["Nuevo", "En evaluación", "Entrevista", "Finalista", "Contratado"].map((e) => ({ etiqueta: e, valor: val(r.estados, e) }));
+    const activos = ["Nuevo", "En evaluación", "Entrevista", "Firma de documentos"].reduce((a, e) => a + val(r.estados, e), 0);
+    const embudo = ["Nuevo", "En evaluación", "Entrevista", "Firma de documentos", "Finalizado"].map((e) => ({ etiqueta: e, valor: val(r.estados, e) }));
     const cierres = ["Descartado", "Declinó"].map((e) => ({ etiqueta: e, valor: val(r.estados, e) }));
     const sinCero = (l) => l.filter((x) => x.valor > 0);
     raiz.replaceChildren(
+      ...(ag ? [h("div", { class: "s12 agenda" }, ...tarjetasAgenda(ag, ctx))] : []),
       h("div", { class: "s3" }, kpi("", "👥", r.personas, "Personas", `${r.postulaciones} postulaciones · ${activos} en proceso`, () => ctx.ir("candidatos"))),
       h("div", { class: "s3" }, kpi("o", "📞", r.por_confirmar, "Por confirmar", "sin confirmar asistencia", () => ctx.ir("candidatos"))),
       h("div", { class: "s3" }, kpi("v", "⭐", val(r.grupos, "A: finalista"), "Grupo A", `${val(r.grupos, "B: con potencial")} en grupo B`, () => ctx.ir("matriz"))),
-      h("div", { class: "s3" }, kpi("m", "✅", val(r.estados, "Contratado"), "Contratados", `${r.con_seis} con las 6 pruebas`)),
+      h("div", { class: "s3" }, kpi("m", "✅", val(r.estados, "Finalizado"), "Finalizados", `${r.con_seis} con las 6 pruebas`)),
       h("div", { class: "s6" }, tarjeta("Embudo de selección", barrasH(embudo, { color: "var(--c1)" }), { nota: "Personas en cada etapa del proceso", extra: h("button", { class: "btn fan peq", onclick: () => ctx.ir("candidatos") }, "Ver candidatos") })),
       h("div", { class: "s6" }, tarjeta("Grupos por resultado", dona(sinCero(r.grupos).filter((x) => !x.etiqueta.startsWith("Pendiente")).map((x) => ({ etiqueta: x.etiqueta, valor: x.valor })), { centro: r.con_ranking }), { color: "c4", nota: "Solo con CV, ventas y simulación calificados" })),
       h("div", { class: "s6" }, tarjeta("Promedio por prueba", barrasH(r.promedio_pruebas.map((x, i) => ({ etiqueta: `${CORTO[cfg.pruebas[i][0]]} (${x.n})`, valor: x.valor || 0 })), { color: "var(--c1)", formato: (v) => fmtNum(v) + " %", max: 100 }), { color: "c3", nota: "Entre paréntesis, cuántos candidatos la tienen" })),
@@ -495,11 +525,14 @@ async function paginaProgramacion(m, ctx) {
   return pagina;
 }
 
-/* ============================ PRUEBAS Y ENTREVISTAS (por etapa) ============================ */
+/* ============================ EMBUDO DE SELECCIÓN: pruebas, entrevistas y firma ============================ */
 async function paginaEtapa(m, ctx) {
   const cfg = await configSel();
-  const pruebas = m.etapa === "pruebas";
-  const estados = pruebas ? ["Nuevo", "En evaluación"] : ["Entrevista", "Finalista"];
+  const pruebas = m.etapa === "pruebas", firma = m.etapa === "firma";
+  const estados = pruebas ? ["Nuevo", "En evaluación"] : firma ? ["Firma de documentos"] : ["Entrevista"];
+  const CF = firma ? "fecha_firma" : "fecha_entrevista", CH = firma ? "hora_firma" : "hora_entrevista";
+  const sub = pruebas ? "Candidatos en la prueba de habilidades: se quedan aquí hasta tener una nota"
+    : firma ? "Candidatos que ya pasaron la entrevista y van a firmar sus documentos" : "Candidatos con entrevista: fecha y hora agendadas";
   const est = { filtro: "", buscar: "", datos: null };
   const franja = h("div", { class: "franja-etapas" });
   const tabla = h("div", { class: "scroll", style: { flex: 1 } }, skTabla());
@@ -507,46 +540,54 @@ async function paginaEtapa(m, ctx) {
   const total = h("div", { class: "total" });
   const hoy = new Date().toISOString().slice(0, 10);
   const pagina = h("div", { class: "pagina" },
-    cabecera(m.titulo, pruebas ? "Candidatos en la prueba de habilidades: se quedan aquí hasta tener una nota" : "Candidatos con entrevista: fecha y hora agendadas",
-      h("button", { class: "btn fan", onclick: () => pagina.refrescar() }, "Actualizar")),
+    cabecera(m.titulo, sub, h("button", { class: "btn fan", onclick: () => pagina.refrescar() }, "Actualizar")),
     franja, h("div", { class: "tarjeta", style: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } }, h("div", { class: "barra" }, busca, total), tabla));
   const filtros = pruebas ? [["", "Todos"], ["sin", "Sin nota"], ["con", "Con nota"]] : [["", "Todos"], ["hoy", "Hoy"], ["prox", "Próximas"], ["sin", "Sin fecha"]];
-  const pasa = (f) => {
-    if (est.filtro === "sin") return pruebas ? !f.hechas : !f.fecha_entrevista;
-    if (est.filtro === "con") return f.hechas > 0;
-    if (est.filtro === "hoy") return f.fecha_entrevista === hoy;
-    if (est.filtro === "prox") return f.fecha_entrevista && f.fecha_entrevista > hoy;
+  const pasa = (f, k) => {
+    if (k === "sin") return pruebas ? !f.hechas : !f[CF];
+    if (k === "con") return f.hechas > 0;
+    if (k === "hoy") return f[CF] === hoy;
+    if (k === "prox") return !!f[CF] && f[CF] > hoy;
     return true;
   };
   async function accion(f, fn) { if (await fn()) await pagina.refrescar(); }
   function pintar() {
     const r = est.datos; if (!r) return;
     const base = r.filas.filter((f) => estados.includes(f.estado));
-    const cuenta = (k) => base.filter((f) => { const a = est.filtro; est.filtro = k; const ok = pasa(f); est.filtro = a; return ok; }).length;
-    franja.replaceChildren(...filtros.map(([k, t]) => h("div", { class: "etapa" + (est.filtro === k ? " sel" : ""), onclick: () => { est.filtro = k; pintar(); } }, h("b", {}, cuenta(k)), h("small", {}, t))));
+    franja.replaceChildren(...filtros.map(([k, t]) => h("div", { class: "etapa" + (est.filtro === k ? " sel" : ""), onclick: () => { est.filtro = k; pintar(); } }, h("b", {}, base.filter((f) => pasa(f, k)).length), h("small", {}, t))));
     const q = est.buscar.trim().toLowerCase();
-    let filas = base.filter(pasa).filter((f) => !q || f.nombre.toLowerCase().includes(q));
+    let filas = base.filter((f) => pasa(f, est.filtro)).filter((f) => !q || f.nombre.toLowerCase().includes(q));
     filas = pruebas ? filas.sort((a, b) => (a.hechas ? 1 : 0) - (b.hechas ? 1 : 0) || (a.fecha_prueba || "9").localeCompare(b.fecha_prueba || "9") || a.nombre.localeCompare(b.nombre))
-      : filas.sort((a, b) => (a.fecha_entrevista || "9").localeCompare(b.fecha_entrevista || "9") || (a.hora_entrevista || "").localeCompare(b.hora_entrevista || ""));
+      : filas.sort((a, b) => (a[CF] || "9").localeCompare(b[CF] || "9") || (a[CH] || "").localeCompare(b[CH] || ""));
     total.textContent = `${filas.length} de ${base.length}`;
-    if (!base.length) { tabla.replaceChildren(h("div", { class: "vacio" }, h("p", {}, pruebas ? "Nadie está en la prueba de habilidades." : "Nadie está en entrevista."), h("p", { class: "tenue" }, pruebas ? "Los candidatos nuevos aparecen aquí hasta que se pasan a entrevista o se descartan." : "Pasa un candidato a entrevista desde Pruebas o Candidatos: se te pedirá la fecha y la hora."))); return; }
+    if (!base.length) { tabla.replaceChildren(h("div", { class: "vacio" }, h("p", {}, `Nadie está en ${pruebas ? "la prueba de habilidades" : firma ? "firma de documentos" : "entrevista"}.`),
+      h("p", { class: "tenue" }, pruebas ? "Los candidatos nuevos aparecen aquí hasta que pasan a entrevista o se descartan." : firma ? "Pasa a un candidato desde Entrevistas: se te pedirá la fecha y la hora de la firma." : "Pasa a un candidato desde Pruebas o Candidatos: se te pedirá la fecha y la hora."))); return; }
     if (!filas.length) { tabla.replaceChildren(sinFilas("Nadie coincide con el filtro.")); return; }
     const nombre = (f) => h("td", {}, h("b", {}, f.nombre), h("small", { class: "sub-nombre" }, f.puesto));
-    const cab = pruebas ? ["Candidato", "Prueba agendada", "Notas", "Resultado", "Estado", ""] : ["Candidato", "Entrevista", "Resultado", "Estado", ""];
+    const cab = pruebas ? ["Candidato", "Prueba agendada", "Notas", "Resultado", "Estado", ""] : [ "Candidato", firma ? "Firma" : "Entrevista", "Resultado", "Estado", ""];
+    const botones = (f) => pruebas ? [
+      h("button", { class: "btn pri peq", onclick: () => accion(f, async () => { await abrirEvaluacion(f.id, cfg); return true; }) }, "Evaluar"),
+      h("button", { class: "btn sec peq", title: f.hechas ? "" : "Primero necesita una nota", onclick: () => accion(f, () => moverEstado(f, "Entrevista", cfg)) }, "Pasar a entrevista"),
+      h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF"),
+      h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Descartado", cfg)) }, "Descartar")]
+      : firma ? [
+        h("button", { class: "btn pri peq", onclick: () => accion(f, () => moverEstado(f, "Finalizado", cfg)) }, "Finalizar"),
+        h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Firma de documentos", cfg)) }, f[CF] ? "Reagendar" : "Agendar"),
+        h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF")]
+      : [
+        h("button", { class: "btn pri peq", onclick: () => accion(f, () => moverEstado(f, "Firma de documentos", cfg)) }, "Pasar a firma"),
+        h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Entrevista", cfg)) }, f[CF] ? "Reagendar" : "Agendar"),
+        h("button", { class: "btn sec peq", onclick: () => accion(f, async () => { await abrirEvaluacion(f.id, cfg); return true; }) }, "Evaluar"),
+        h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF")];
+    const juntar = (lista) => lista.flatMap((b, i) => (i ? [" ", b] : [b]));
     const fila = (f) => pruebas
       ? h("tr", { class: "fila-nueva" }, nombre(f), h("td", {}, [fmtF(f.fecha_prueba).slice(0, 5), fmtH(f.horario_prueba)].filter(Boolean).join(" · ") || h("span", { class: "tenue" }, "—")),
-        h("td", {}, f.hechas ? `${f.hechas} de ${cfg.pruebas.length} pruebas` : h("span", { class: "tenue" }, "Sin evaluar")), h("td", {}, chipPct(f.comparable, cfg), f.grupo !== "Pendiente de evaluar" ? " " : "", f.grupo !== "Pendiente de evaluar" ? chip(f.grupo.split(":")[0], claseGrupo(f.grupo)) : null),
-        h("td", {}, chip(f.estado, claseEstado(f.estado))),
-        h("td", { style: { whiteSpace: "nowrap" } }, h("button", { class: "btn pri peq", onclick: () => accion(f, async () => { await abrirEvaluacion(f.id, cfg); return true; }) }, "Evaluar"), " ",
-          h("button", { class: "btn sec peq", title: f.hechas ? "" : "Primero necesita una nota", onclick: () => accion(f, () => moverEstado(f, "Entrevista", cfg)) }, "Pasar a entrevista"), " ",
-          h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF"), " ", h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Descartado", cfg)) }, "Descartar")))
-      : h("tr", { class: "fila-nueva" + (f.fecha_entrevista === hoy ? " cumple-hoy" : "") }, nombre(f),
-        h("td", {}, f.fecha_entrevista ? [fmtF(f.fecha_entrevista), fmtH(f.hora_entrevista)].filter(Boolean).join(" · ") : h("span", { class: "tenue" }, "Sin fecha"), " ", f.fecha_entrevista === hoy ? chip("Hoy", "av") : null, chipReag(f.reagendas.entrevistas, "entrevista")),
-        h("td", {}, chipPct(f.comparable, cfg)), h("td", {}, chip(f.estado, claseEstado(f.estado))),
-        h("td", { style: { whiteSpace: "nowrap" } }, h("button", { class: "btn pri peq", onclick: () => accion(f, () => moverEstado(f, "Entrevista", cfg)) }, f.fecha_entrevista ? "Reagendar" : "Agendar"), " ",
-          f.estado === "Entrevista" ? h("button", { class: "btn sec peq", onclick: () => accion(f, () => moverEstado(f, "Finalista", cfg)) }, "Finalista") : null, f.estado === "Entrevista" ? " " : null,
-          h("button", { class: "btn sec peq", onclick: () => accion(f, async () => { await abrirEvaluacion(f.id, cfg); return true; }) }, "Evaluar"), " ",
-          h("button", { class: "btn sec peq", onclick: () => descargarPdf(f.id) }, "PDF")));
+        h("td", {}, f.hechas ? `${f.hechas} de ${cfg.pruebas.length} pruebas` : h("span", { class: "tenue" }, "Sin evaluar")),
+        h("td", {}, chipPct(f.comparable, cfg), f.grupo !== "Pendiente de evaluar" ? " " : "", f.grupo !== "Pendiente de evaluar" ? chip(f.grupo.split(":")[0], claseGrupo(f.grupo)) : null),
+        h("td", {}, chip(f.estado, claseEstado(f.estado))), h("td", { style: { whiteSpace: "nowrap" } }, juntar(botones(f))))
+      : h("tr", { class: "fila-nueva" + (f[CF] === hoy ? " cumple-hoy" : "") }, nombre(f),
+        h("td", {}, f[CF] ? [fmtF(f[CF]), fmtH(f[CH])].filter(Boolean).join(" · ") : h("span", { class: "tenue" }, "Sin fecha"), " ", f[CF] === hoy ? chip("Hoy", "av") : null, firma ? null : chipReag(f.reagendas.entrevistas, "entrevista")),
+        h("td", {}, chipPct(f.comparable, cfg)), h("td", {}, chip(f.estado, claseEstado(f.estado))), h("td", { style: { whiteSpace: "nowrap" } }, juntar(botones(f))));
     tabla.replaceChildren(h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, cab.map((c) => h("th", {}, c)))), h("tbody", {}, filas.map(fila))));
   }
   pagina.refrescar = async () => { if (!est.datos) tabla.replaceChildren(skTabla()); const r = await intentar(() => llamar("candidatos", "", "", "")); if (!r) return; est.datos = r; pintar(); ctx.insignias && ctx.insignias(); };

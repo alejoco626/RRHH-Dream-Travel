@@ -7,11 +7,9 @@ os.environ["RRHH_DATOS"] = tempfile.mkdtemp()
 
 import base_datos as bd
 import configuracion
-import agenda
 import api
 import documentos
 import evaluacion as ev
-import importador
 import logica
 
 
@@ -159,21 +157,6 @@ class PruebasEmbudo(unittest.TestCase):
         self.assertEqual(logica.formatear_hora("14:00"), "2:00 PM")
         self.assertEqual(logica.formatear_hora("00:05"), "12:05 AM")
 
-    def test_descartar_reactivar_y_mover(self):
-        cid = bd.guardar("embudo", dict(nombre_completo="Ana", telefono="5555-5555",
-                                         fecha="2026-11-18", hora="10:00", estado="Activo"))
-        fila = bd.obtener("embudo", cid)
-        self.assertEqual((fila["etapa"], fila["estado"]), ("Prueba de habilidades", "Activo"))
-        bd.guardar("embudo", {"etapa": "Entrevista"}, cid)
-        bd.guardar("embudo", {"estado": "No aprobado", "motivo": "No llegó",
-                              "fecha_descarte": "2026-11-19"}, cid)
-        fila = bd.obtener("embudo", cid)
-        self.assertEqual((fila["etapa"], fila["estado"], fila["motivo"]),
-                         ("Entrevista", "No aprobado", "No llegó"))
-        bd.guardar("embudo", {"estado": "Activo", "motivo": None, "fecha_descarte": None}, cid)
-        self.assertIsNone(bd.obtener("embudo", cid)["motivo"])
-        self.assertEqual(bd.pendientes(), [])
-
     def test_migracion_v2_a_v3_conserva_datos(self):
         import sqlite3
         eid = bd.guardar("empleados", dict(nombre_completo="Ana", puesto="X", departamento="Y"))
@@ -196,12 +179,10 @@ class PruebasAdjuntos(unittest.TestCase):
 
     def test_varios_archivos_y_pendientes(self):
         pid = bd.guardar("pruebas", dict(candidato="Ana", fecha="2026-11-18"))
-        self.assertEqual([p["tabla"] for p in bd.pendientes()], ["pruebas"])
         a = bd.agregar_adjunto("pruebas", pid, "1_cv.pdf", "CV")
         bd.agregar_adjunto("pruebas", pid, "2_excel.xlsx", "Prueba de Excel")
         bd.agregar_adjunto("pruebas", pid, "3_cv.docx", "CV")
         self.assertEqual(bd.conteo_adjuntos("pruebas"), {pid: 3})
-        self.assertEqual(bd.pendientes(), [])
         bd.quitar_adjunto(a)
         self.assertEqual(len(bd.adjuntos_de("pruebas", pid)), 2)
         bd.eliminar("pruebas", pid)
@@ -217,77 +198,11 @@ class PruebasAdjuntos(unittest.TestCase):
         con.close()
         bd.crear_tablas()
         self.assertEqual([x["archivo"] for x in bd.adjuntos_de("pruebas", pid)], ["vieja.pdf"])
-        self.assertEqual(bd.pendientes(), [])
 
 
 def _persona(nombre, fecha, etapa="Prueba de habilidades", asistencia="Pendiente", hora="10:00"):
     return dict(nombre_completo=nombre, telefono="5555-0000", etapa=etapa, fecha=fecha,
                 hora=hora, estado="Activo", asistencia=asistencia)
-
-
-class PruebasAgenda(unittest.TestCase):
-    HOY = date(2026, 11, 16)
-
-    def setUp(self):
-        if os.path.exists(bd.RUTA_DB):
-            os.remove(bd.RUTA_DB)
-        bd.crear_tablas()
-
-    def _resumen(self):
-        activos = [r for r in bd.listar("embudo") if r["estado"] == "Activo"]
-        return agenda.resumen(activos, self.HOY)
-
-    def test_hoy_manana_y_global(self):
-        bd.guardar("embudo", _persona("A", "2026-11-16", hora="09:00"))
-        bd.guardar("embudo", _persona("B", "2026-11-16", "Entrevista", hora="08:00"))
-        bd.guardar("embudo", _persona("C", "2026-11-17", "Pruebas psicométricas"))
-        bd.guardar("embudo", _persona("D", "2026-11-17", "Entrevista"))
-        bd.guardar("embudo", _persona("E", "2026-11-25", "Entrevista"))
-        bd.guardar("embudo", _persona("F", None))
-        r = self._resumen()
-        self.assertEqual(r["conteo_hoy"], {"Prueba": 1, "Entrevista": 1})
-        self.assertEqual([x["nombre_completo"] for x in r["hoy"]], ["B", "A"])
-        self.assertEqual(r["conteo_manana"], {"Prueba": 1, "Entrevista": 1})
-        self.assertEqual(r["por_venir"], {"Prueba": 2, "Entrevista": 3})
-        self.assertEqual((r["total_por_venir"], r["total_activos"]), (5, 6))
-
-    def test_atrasados_hasta_confirmar_que_asistio(self):
-        pasado = bd.guardar("embudo", _persona("Ana", "2026-11-12"))
-        bd.guardar("embudo", _persona("Luis", "2026-11-13", "Entrevista", "No asistió"))
-        bd.guardar("embudo", _persona("Eva", "2026-11-10", asistencia="Asistió"))
-        r = self._resumen()
-        self.assertEqual([x["nombre_completo"] for x in r["atrasados"]], ["Ana", "Luis"])
-        self.assertEqual(r["conteo_atrasados"], {"Prueba": 1, "Entrevista": 1})
-        self.assertEqual(r["total_por_venir"], 0)
-        bd.guardar("embudo", {"asistencia": "Asistió"}, pasado)
-        self.assertEqual([x["nombre_completo"] for x in self._resumen()["atrasados"]], ["Luis"])
-
-    def test_situacion(self):
-        casos = (("2026-11-10", "Pendiente", "Atrasado"), ("2026-11-16", "Pendiente", "Hoy"),
-                 ("2026-11-17", "Pendiente", "Mañana"), ("2026-12-01", "Pendiente", "Próximo"),
-                 (None, "Pendiente", "Sin fecha"), ("2026-11-10", "Asistió", "Asistió"))
-        for fecha, asistencia, esperado in casos:
-            self.assertEqual(agenda.situacion({"fecha": fecha, "asistencia": asistencia},
-                                              self.HOY), esperado)
-
-    def test_flujo_prueba_entrevista_y_descarte(self):
-        bd.guardar("embudo", _persona("Ana", "2026-11-12"))
-        bd.confirmar_asistencia("ana", False)
-        self.assertEqual(bd.embudo_de("Ana")["asistencia"], "Asistió")
-        bd.confirmar_asistencia("Ana", True)
-        i = bd.pasar_a_entrevista("Ana")
-        f = bd.obtener("embudo", i)
-        self.assertEqual((f["etapa"], f["fecha"], f["hora"], f["asistencia"]),
-                         ("Entrevista", None, None, "Pendiente"))
-        self.assertEqual(len(bd.listar("embudo")), 1)
-        nuevo = bd.pasar_a_entrevista("Sin Embudo", "4444-0000")
-        self.assertEqual(bd.obtener("embudo", nuevo)["telefono"], "4444-0000")
-        bd.descartar_candidato("Ana", "Entrevista", "No llegó")
-        f = bd.obtener("embudo", i)
-        self.assertEqual((f["estado"], f["motivo"], f["etapa"]), ("No aprobado", "No llegó",
-                                                                   "Entrevista"))
-        otro = bd.descartar_candidato("Persona Nueva", "Prueba de habilidades", None, "1111")
-        self.assertEqual(bd.obtener("embudo", otro)["estado"], "No aprobado")
 
 
 class PruebasFicha(unittest.TestCase):
@@ -401,39 +316,6 @@ class PruebasFechaYRanking(unittest.TestCase):
         self.assertEqual(logica.formatear_fecha_escrita("19/11", 5, "")[0], "19/11")
         self.assertEqual(logica.formatear_fecha_escrita("19/", 2, "")[0], "19")
 
-    def test_ranking_por_plaza(self):
-        import ranking
-        embudo = [{"id": 1, "nombre_completo": "Ana", "estado": "Activo", "etapa": "Entrevista",
-                   "plaza": "Reservas"},
-                  {"id": 2, "nombre_completo": "Beto", "estado": "Activo",
-                   "etapa": "Prueba de habilidades", "plaza": "Reservas"},
-                  {"id": 3, "nombre_completo": "Caro", "estado": "No aprobado",
-                   "etapa": "Entrevista", "plaza": "Reservas"}]
-        pruebas = [{"id": 1, "candidato": "ana", "puesto": None, "tipo_prueba": "Prueba de habilidades",
-                    "fecha_prueba": "2026-11-10", "puntaje": "82.5 %"},
-                   {"id": 2, "candidato": "Beto", "puesto": None, "tipo_prueba": "Prueba de habilidades",
-                    "fecha_prueba": "2026-11-10", "puntaje": "91 %"},
-                   {"id": 3, "candidato": "Caro", "puesto": None, "tipo_prueba": "Prueba de habilidades",
-                    "fecha_prueba": "2026-11-10", "puntaje": "99 %"},
-                   {"id": 4, "candidato": "Dani", "puesto": "Diseñador de viajes",
-                    "tipo_prueba": "Prueba de habilidades", "fecha_prueba": "2026-11-11",
-                    "puntaje": "70 %"},
-                   {"id": 5, "candidato": "Eli", "puesto": "Diseñador de viajes",
-                    "tipo_prueba": "Prueba de habilidades", "fecha_prueba": None, "puntaje": None}]
-        filas = ranking.clasificar(embudo, pruebas, [])
-        self.assertEqual([f["candidato"] for f in filas], ["Beto", "Ana", "Dani", "Eli"])
-        self.assertEqual(filas[0]["posicion"], 1)
-        todas = ranking.clasificar(embudo, pruebas, [], incluir_descartados=True)
-        self.assertEqual(todas[0]["candidato"], "Caro")
-        solo = ranking.clasificar(embudo, pruebas, [], "Diseñador de viajes")
-        self.assertEqual([f["candidato"] for f in solo], ["Dani", "Eli"])
-        mejores = ranking.mejores_por_plaza(embudo, pruebas, [])
-        self.assertEqual(mejores["Reservas"]["mejor"]["candidato"], "Beto")
-        self.assertEqual(mejores["Reservas"]["candidatos"], 2)
-        self.assertEqual(mejores["Diseñador de viajes"]["mejor"]["candidato"], "Dani")
-        self.assertIsNone(mejores["Recursos Humanos"]["mejor"])
-
-
 class PruebasDiasDeGoce(unittest.TestCase):
     def test_fecha_final_y_regreso_por_dias(self):
         fin = logica.fecha_fin_por_dias("14/09/2026", 10.5)
@@ -523,27 +405,6 @@ class PruebasConfiguracion(unittest.TestCase):
             configuracion.leer_criterios("  \n ")
 
 
-class PruebasAgendaPruebas(unittest.TestCase):
-    def test_situacion_y_elementos(self):
-        import agenda
-        from datetime import date
-        hoy = date(2026, 11, 16)
-        self.assertEqual(agenda.situacion_prueba({"fecha": "2026-11-17"}, hoy), "Mañana")
-        self.assertEqual(agenda.situacion_prueba({"fecha": "2026-11-16"}, hoy), "Hoy")
-        self.assertEqual(agenda.situacion_prueba({"fecha": "2026-11-15"}, hoy), "Atrasada 1 día")
-        self.assertEqual(agenda.situacion_prueba({"fecha": "2026-11-14"}, hoy), "Atrasada 2 días")
-        self.assertEqual(agenda.situacion_prueba({"fecha": "2026-11-20"}, hoy), "En 4 días")
-        self.assertEqual(agenda.situacion_prueba(
-            {"fecha": "2026-11-14", "fecha_prueba": "2026-11-15"}, hoy), "Realizada")
-        embudo = [{"nombre_completo": "Ana", "estado": "Activo", "etapa": "Prueba de habilidades",
-                   "telefono": "1", "fecha": "2026-11-17", "asistencia": "Pendiente"}]
-        pruebas = [{"id": 1, "candidato": "ana", "fecha": "2026-11-17", "fecha_prueba": None},
-                   {"id": 2, "candidato": "Luis", "fecha": "2026-11-17", "fecha_prueba": None},
-                   {"id": 3, "candidato": "Eva", "fecha": "2026-11-17", "fecha_prueba": "2026-11-17"}]
-        nombres = [e["nombre_completo"] for e in agenda.elementos(embudo, pruebas)]
-        self.assertEqual(nombres, ["Ana", "Luis"])
-
-
 class PruebasEdicionDocumentos(unittest.TestCase):
     def test_editar_un_parrafo_no_toca_los_demas(self):
         import documentos
@@ -568,74 +429,6 @@ class PruebasEdicionDocumentos(unittest.TestCase):
             else:
                 self.assertEqual(a["texto"], d["texto"])
             self.assertEqual((a["negrita"], a["alineacion"]), (d["negrita"], d["alineacion"]))
-
-
-class PruebasImportacion(unittest.TestCase):
-    def setUp(self):
-        if os.path.exists(bd.RUTA_DB):
-            os.remove(bd.RUTA_DB)
-        bd.crear_tablas()
-        self.carpeta = tempfile.mkdtemp()
-
-    def _ruta(self, nombre):
-        return os.path.join(self.carpeta, nombre)
-
-    def test_json_lista_y_envuelto_con_encabezados_flexibles(self):
-        import json
-        filas = [{"Nombre": "Ana", "Cargo": "Ventas", "Fecha de la prueba": "05/10/2026",
-                  "Calificación": 88.0, "tipo": "Técnica"},
-                 {"candidato": "Luis", "fecha": "2026-10-06T00:00:00", "nota": "7.5"}]
-        for contenido in (filas, {"pruebas": filas}):
-            ruta = self._ruta("p.json")
-            with open(ruta, "w", encoding="utf-8") as f:
-                json.dump(contenido, f)
-            validas, errores = importador.cargar_archivo(ruta)
-            self.assertEqual(errores, [])
-            self.assertEqual(validas[0]["puntaje"], "88")
-            self.assertEqual(validas[0]["fecha"], "2026-10-05")
-            self.assertEqual(validas[1]["puntaje"], "7.5")
-            self.assertEqual(validas[1]["fecha"], "2026-10-06")
-
-    def test_errores_por_fila_y_columnas_faltantes(self):
-        import json
-        ruta = self._ruta("p.json")
-        with open(ruta, "w", encoding="utf-8") as f:
-            json.dump([{"candidato": "Ana", "fecha": "05/10/2026"},
-                       {"candidato": "", "fecha": "05/10/2026"},
-                       {"candidato": "Luis", "fecha": "31/02/2026"}, "texto"], f)
-        validas, errores = importador.cargar_archivo(ruta)
-        self.assertEqual(len(validas), 1)
-        self.assertEqual([n for n, _ in errores], [2, 3, 4])
-        with open(ruta, "w", encoding="utf-8") as f:
-            json.dump([{"nombre": "Ana"}], f)
-        with self.assertRaises(ValueError):
-            importador.cargar_archivo(ruta)
-
-    def test_plantilla_excel_se_puede_importar_y_no_duplica(self):
-        ruta = self._ruta("plantilla.xlsx")
-        importador.crear_plantilla(ruta)
-        validas, errores = importador.cargar_archivo(ruta)
-        self.assertEqual((len(validas), errores), (2, []))
-        nuevas, repetidas = importador.separar_repetidas(validas)
-        self.assertEqual(importador.guardar_pruebas(nuevas), 2)
-        nuevas, repetidas = importador.separar_repetidas(validas)
-        self.assertEqual((len(nuevas), len(repetidas)), (0, 2))
-        self.assertEqual(len(bd.listar("pruebas")), 2)
-
-    def test_plantilla_json_y_csv_con_punto_y_coma(self):
-        ruta = self._ruta("plantilla.json")
-        importador.crear_plantilla(ruta)
-        self.assertEqual(len(importador.cargar_archivo(ruta)[0]), 2)
-        ruta = self._ruta("p.csv")
-        with open(ruta, "w", encoding="utf-8") as f:
-            f.write("Candidato;Fecha;Puntaje\nAna;05/10/2026;90\n")
-        validas, _ = importador.cargar_archivo(ruta)
-        self.assertEqual(validas[0]["puntaje"], "90")
-
-    def test_repetidas_dentro_del_mismo_archivo(self):
-        d = {"candidato": "Ana", "fecha": "2026-10-05", "tipo_prueba": None}
-        nuevas, repetidas = importador.separar_repetidas([d, dict(d)])
-        self.assertEqual((len(nuevas), len(repetidas)), (1, 1))
 
 
 class PruebasCumpleanos(unittest.TestCase):
@@ -959,40 +752,6 @@ class PruebasApi(unittest.TestCase):
             v["dias"] = "4"
             self.assertIn("no coinciden", a.guardar("vacaciones", r["datos"]["id"], v)["error"])
 
-    def test_embudo_acciones_y_no_aprobados(self):
-        with tempfile.TemporaryDirectory() as t:
-            a = self._api(t)
-            v = a.nuevo("embudo")["datos"]["valores"]
-            v.update(nombre_completo="Rita", telefono="555", fecha="25/11/2026", hora="10:00")
-            i = a.guardar("embudo", None, v)["datos"]["id"]
-            r = a.accion("embudo", "mover_etapa", i)["datos"]
-            self.assertEqual(bd.obtener("embudo", i)["etapa"], "Pruebas psicométricas")
-            a.accion("embudo", "descartar", i, {"motivo": "No llegó"})
-            self.assertEqual(a.listar("embudo")["datos"]["total"], 0)
-            self.assertEqual(a.listar("no_aprobados")["datos"]["total"], 1)
-            a.accion("no_aprobados", "reactivar", i)
-            self.assertEqual(a.listar("embudo")["datos"]["total"], 1)
-            self.assertIn("navegar", a.accion("embudo", "registrar_resultado", i)["datos"])
-
-    def test_ficha_notas_confirmaciones_y_ranking(self):
-        import evaluacion as ev
-        with tempfile.TemporaryDirectory() as t:
-            a = self._api(t)
-            f = a.ficha()["datos"]
-            for s in f["detalle"]["secciones"]:
-                for c in s["criterios"]:
-                    c["calificacion"] = "4"
-            f["detalle"]["secciones"][0]["criterios"][0]["calificacion"] = "9"
-            datos = dict(f, candidato="Ana T", fecha="01/11/2026", fecha_prueba="")
-            self.assertIn("entre 0 y 5", a.ficha_guardar(datos)["error"])
-            datos["detalle"]["secciones"][0]["criterios"][0]["calificacion"] = "5"
-            r = a.ficha_guardar(datos)["datos"]
-            self.assertIn("guardado", r)
-            self.assertEqual(a.ranking()["datos"]["filas"][0]["candidato"], "Ana T")
-            repetida = a.ficha_guardar(dict(datos, id=None))["datos"]
-            self.assertEqual(repetida["clave"], "repetida")
-            self.assertIn("guardado", a.ficha_guardar(dict(datos, id=None), ["repetida"])["datos"])
-
     def test_informe_config_y_respaldo_por_api(self):
         with tempfile.TemporaryDirectory() as t:
             a = self._api(t)
@@ -1082,7 +841,7 @@ class PruebasSeleccion(PruebasBase):
     def test_clasificar_estado(self):
         import seleccion as sel
         f = sel.clasificar_estado
-        self.assertEqual(f({"estado": "Entrevista", "observaciones": "YA REALIZÓ LA ENTREVISTA Y ESTÁ EN CAPACITACIÓN"})[0], "Contratado")
+        self.assertEqual(f({"estado": "Entrevista", "observaciones": "YA REALIZÓ LA ENTREVISTA Y ESTÁ EN CAPACITACIÓN"})[0], "Finalizado")
         self.assertEqual(f({"estado": "Declinó", "fecha_entrevista_texto": "NO PROSIGUE"})[0], "Descartado")
         self.assertEqual(f({"estado": "En evaluación", "observaciones": "no se presentó a la prueba", "asistencia": "De baja"})[0], "Declinó")
         # quien pidió reagendar sigue en proceso aunque faltó
@@ -1125,9 +884,9 @@ class PruebasSeleccion(PruebasBase):
             self.assertEqual(bd.listar("programacion")[0]["responsable"], "ADRIANA")
             self.assertEqual(json.loads(bd.leer_config("parametros_seleccion"))["umbral_a"], 0.9)
             # lo editado en la app no se pisa al volver a cargar
-            bd.guardar("candidatos", {"estado": "Contratado"}, c["id"])
+            bd.guardar("candidatos", {"estado": "Finalizado"}, c["id"])
             dj.importar(ruta, respaldar=False)
-            self.assertEqual(bd.listar("candidatos")[0]["estado"], "Contratado")
+            self.assertEqual(bd.listar("candidatos")[0]["estado"], "Finalizado")
             # exportar y volver a leer
             salida = os.path.join(t, "salida.json")
             self.assertEqual(dj.exportar(salida)["candidatos"], 1)
@@ -1200,9 +959,9 @@ class PruebasSeleccion(PruebasBase):
             # una persona que ya estaba recibe el historial que le falta, sin tocar lo demás
             bd.eliminar("candidatos", cid)
             self.assertEqual(bd.historial_de(cid), [])
-            nuevo = bd.guardar("candidatos", {"nombre": "Persona Prueba", "telefono": "+502 5555 1234", "estado": "Contratado"})
+            nuevo = bd.guardar("candidatos", {"nombre": "Persona Prueba", "telefono": "+502 5555 1234", "estado": "Finalizado"})
             self.assertEqual(dj.importar(ruta, respaldar=False)["historial"], 3)
-            self.assertEqual(bd.obtener("candidatos", nuevo)["estado"], "Contratado")
+            self.assertEqual(bd.obtener("candidatos", nuevo)["estado"], "Finalizado")
             self.assertEqual(bd.contar_reagendas()[nuevo], (2, 0))
             salida = os.path.join(t, "salida.json")
             dj.exportar(salida)
@@ -1595,6 +1354,44 @@ class PruebasEtapas(unittest.TestCase):
         with open(ruta, "rb") as f:
             self.assertEqual(f.read(5), b"%PDF-")
         os.remove(ruta)
+
+    def test_firma_de_documentos_pide_fecha_y_luego_finaliza(self):
+        self._evaluar()
+        self.a.candidato_estado(self.id, "Entrevista", "", "10/12/2026", "15:00")
+        r = self.a.candidato_estado(self.id, "Firma de documentos")
+        self.assertFalse(r["ok"])
+        self.assertIn("fecha y la hora de la firma", r["error"])
+        self.assertTrue(self.a.candidato_estado(self.id, "Firma de documentos", "", "12/12/2026", "09:30")["ok"])
+        c = bd.obtener("candidatos", self.id)
+        self.assertEqual((c["estado"], c["fecha_firma"], c["hora_firma"]), ("Firma de documentos", "2026-12-12", "09:30"))
+        self.assertTrue(self.a.candidato_estado(self.id, "Finalizado")["ok"])
+        self.assertEqual(self.estado(), "Finalizado")
+        self.assertIn("Finalizado", sel_estados_cerrados())
+
+    def test_nombres_antiguos_de_estado(self):
+        self.assertEqual(sel_estado_normal("Finalista"), "Firma de documentos")
+        self.assertEqual(sel_estado_normal("contratado"), "Finalizado")
+
+    def test_agenda_del_resumen_hoy_y_manana(self):
+        from datetime import date, timedelta
+        hoy, man = date.today(), date.today() + timedelta(days=1)
+        bd.guardar("candidatos", {"estado": "En evaluación", "fecha_prueba": hoy.isoformat(), "horario_prueba": "09:00"}, self.id)
+        otro = bd.guardar("candidatos", {"nombre": "Otra Persona", "estado": "Firma de documentos",
+                                         "fecha_firma": man.isoformat(), "hora_firma": "10:00"})
+        r = self.a.agenda_resumen()["datos"]
+        self.assertEqual([x["id"] for x in r["hoy"]["pruebas"]], [self.id])
+        self.assertEqual([x["id"] for x in r["manana"]["firmas"]], [otro])
+        self.assertEqual(r["hoy"]["firmas"], [])
+
+
+def sel_estados_cerrados():
+    import seleccion
+    return seleccion.CERRADOS
+
+
+def sel_estado_normal(v):
+    import seleccion
+    return seleccion.estado_normal(v)
 
 
 if __name__ == "__main__":
