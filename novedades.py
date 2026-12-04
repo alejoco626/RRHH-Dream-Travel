@@ -16,6 +16,11 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.10": {
+        "nuevo": [
+            "Tarjetas de cumpleaños: 12 diseños nuevos (banderines, rayos de sol, montañas, ciudad de noche, aurora, flores, mapa de viajes, isla tropical y más); ahora hay 24 para elegir",
+        ],
+    },
     "1.4.9": {
         "nuevo": [
             "Candidatos ahora muestra a todos, sin excepciones (filtro «Todos» por defecto)",

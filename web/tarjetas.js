@@ -1,5 +1,5 @@
 /* ============================ TARJETAS DE CUMPLEAÑOS ============================
-   Se dibujan con canvas (1080×1080) en los colores de la marca: 12 diseños con pastel, velas, globos,
+   Se dibujan con canvas (1080×1080) en los colores de la marca: 24 diseños con pastel, velas, globos,
    viajes y mensajes de felicitación. El botón «Copiar imagen» deja la tarjeta lista para pegar. */
 const T_AZUL = "#003D6B", T_CORINTO = "#960018", T_CREMA = "#fff3de";
 const T_FUENTE = '"Segoe Script","Brush Script MT","Lucida Handwriting","Apple Chancery",cursive';
@@ -109,7 +109,39 @@ function tSol(c, x, y, r) {
 }
 function tOlas(c, y, col, amp, fase) { c.fillStyle = col; c.beginPath(); c.moveTo(0, 1080); for (let x = 0; x <= 1080; x += 20) c.lineTo(x, y + Math.sin(x / 90 + fase) * amp); c.lineTo(1080, 1080); c.fill(); }
 
-/* ---------- los 12 diseños: fondo + centro + mensaje por defecto ---------- */
+function tBanderines(c, y, colores) {
+  c.strokeStyle = "rgba(60,70,90,.55)"; c.lineWidth = 3; c.beginPath(); c.moveTo(0, y - 20); c.quadraticCurveTo(540, y + 60, 1080, y - 20); c.stroke();
+  for (let i = 0; i < 14; i++) {
+    const t = (i + .5) / 14, x = t * 1080, yy = (1 - t) * (1 - t) * (y - 20) + 2 * t * (1 - t) * (y + 60) + t * t * (y - 20);
+    c.fillStyle = colores[i % colores.length]; c.beginPath(); c.moveTo(x - 24, yy); c.lineTo(x + 24, yy); c.lineTo(x, yy + 34); c.fill();
+  }
+}
+function tRayos(c, cx, cy, col1, col2) {
+  for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, b = a + Math.PI / 24; c.fillStyle = i % 2 ? col1 : col2; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * 1600, cy + Math.sin(a) * 1600); c.lineTo(cx + Math.cos(b) * 1600, cy + Math.sin(b) * 1600); c.fill(); }
+}
+function tMontanas(c, base, cols) {
+  cols.forEach((col, k) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, 1080); c.lineTo(0, base - k * 25);
+    for (let x = 0; x <= 1080; x += 90) c.lineTo(x + 45, base - k * 25 - 70 - ((x / 90 + k * 3) % 3) * 38); c.lineTo(1080, base - k * 25); c.lineTo(1080, 1080); c.fill(); });
+}
+function tCiudad(c, base, col) {
+  const r = tRng(21); c.fillStyle = col; let x = 0;
+  while (x < 1080) { const w = 50 + r() * 60, alto = 80 + r() * 190; c.fillRect(x, base - alto, w, alto + 1080 - base); c.fillStyle = "rgba(255,226,140,.75)";
+    for (let yy = base - alto + 14; yy < base - 10; yy += 26) for (let xx = x + 9; xx < x + w - 10; xx += 18) if (r() > .55) c.fillRect(xx, yy, 7, 10); c.fillStyle = col; x += w + 6; }
+}
+function tAurora(c) {
+  [["rgba(80,220,170,.30)", 180], ["rgba(120,160,255,.26)", 260], ["rgba(190,120,255,.20)", 340]].forEach(([col, y], k) => {
+    c.fillStyle = col; c.beginPath(); c.moveTo(0, y); for (let x = 0; x <= 1080; x += 20) c.lineTo(x, y + Math.sin(x / 140 + k * 2) * 46); c.lineTo(1080, y + 180); for (let x = 1080; x >= 0; x -= 20) c.lineTo(x, y + 180 + Math.sin(x / 120 + k) * 36); c.fill(); });
+}
+function tFlor(c, x, y, r, col) {
+  c.fillStyle = col; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; c.beginPath(); c.ellipse(x + Math.cos(a) * r * .62, y + Math.sin(a) * r * .62, r * .5, r * .3, a, 0, 7); c.fill(); }
+  c.fillStyle = "#ffd25e"; c.beginPath(); c.arc(x, y, r * .26, 0, 7); c.fill();
+}
+function tLunares(c, col, sep) {
+  c.fillStyle = col; for (let y = sep / 2; y < 1080; y += sep) for (let x = ((y / sep) % 2 ? sep / 2 : 0) + sep / 3; x < 1080; x += sep) { c.beginPath(); c.arc(x, y, sep / 5, 0, 7); c.fill(); }
+}
+function tCinta(c, y, col) { c.fillStyle = col; c.beginPath(); c.moveTo(0, y); c.lineTo(1080, y - 40); c.lineTo(1080, y + 10); c.lineTo(0, y + 50); c.fill(); }
+
+/* ---------- los 24 diseños: fondo + centro + mensaje por defecto ---------- */
 const TARJETAS = [
   { nombre: "Pastel y velas", msg: "Que este nuevo año de vida esté lleno de salud, alegría, éxito y muchos viajes.", cierre: "¡Que Dios te bendiga siempre!",
     fondo: (c) => { tGrad(c, [[0, "#bfe0ff"], [1, "#fff"]]); tNubes(c, [[90, 150, .9], [780, 90, 1], [820, 640, .7]]); tRacimo(c, 80, 560, .7, [T_CORINTO, T_AZUL, "#1d6fb8"]); tAvion(c, 960, 640, .8, -.35, T_AZUL); },
@@ -147,6 +179,42 @@ const TARJETAS = [
   { nombre: "Pasaporte y mundo", msg: "Feliz cumpleaños de parte de todo el equipo. Que cada destino te encuentre con bien.", cierre: "¡Que Dios te bendiga siempre!",
     fondo: (c) => { tGrad(c, [[0, "#fbf1dc"], [1, "#f1dfbd"]]); c.strokeStyle = "rgba(0,61,107,.12)"; c.lineWidth = 2; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc(540, 560, 90 + i * 70, 0, 7); c.stroke(); } for (let i = 0; i < 12; i++) { c.beginPath(); c.moveTo(540, 560); c.lineTo(540 + Math.cos(i * Math.PI / 6) * 800, 560 + Math.sin(i * Math.PI / 6) * 800); c.stroke(); } },
     centro: (c) => { tPasaporte(c, 230, 1040, 1.3, -.1); tMundo(c, 540, 935, 120); tVela(c, 540, 815, 1, 50); tPasaporte(c, 860, 1040, 1.3, .1); tAvion(c, 710, 790, .5, -.4, T_CORINTO); } },
+  { nombre: "Banderines", msg: "Hoy el equipo entero te manda un abrazo y los mejores deseos para este nuevo año.", cierre: "¡Que lo disfrutes mucho!",
+    fondo: (c) => { tGrad(c, [[0, "#fff8e8"], [1, "#ffe9d0"]]); tBanderines(c, -14, [T_CORINTO, T_AZUL, "#f2b632", "#4fa7e6"]); tConfeti(c, 14, 50, [T_CORINTO, T_AZUL, "#f2b632"]); },
+    centro: (c) => tPastel(c, 540, 1045, 1) },
+  { nombre: "Rayos de sol", msg: "Eres una luz en este equipo. Que tu día brille tanto como tú.", cierre: "¡Feliz día!",
+    fondo: (c) => { tGrad(c, [[0, "#fff6d6"], [1, "#ffe9a6"]]); tRayos(c, 540, 1080, "#ffe9a6", "#fff6d6"); tConfeti(c, 17, 60, [T_CORINTO, T_AZUL, "#ffb12a"]); },
+    centro: (c) => { tRegalo(c, 540, 1040, 1.1, T_CORINTO, "#ffd25e"); tRacimo(c, 190, 780, .65, [T_AZUL, "#ffb12a", T_CORINTO]); tRacimo(c, 900, 780, .65, [T_CORINTO, T_AZUL, "#ffb12a"]); } },
+  { nombre: "Montañas", msg: "Que cada meta que te propongas este año sea una cima alcanzada.", cierre: "¡Sigue llegando lejos!",
+    fondo: (c) => { tGrad(c, [[0, "#9ccfff"], [1, "#f3fbff"]]); tSol(c, 960, 90, 36); tNubes(c, [[70, 150, .8], [620, 110, .8]]); tMontanas(c, 900, ["#7fa9d6", "#4f86bd", "#2c6196"]); },
+    centro: (c) => { tAvion(c, 760, 790, 1, -.25, T_CORINTO); tCupcake(c, 300, 1050, 1.2, T_CORINTO, true); } },
+  { nombre: "Ciudad de noche", oscuro: true, banda: T_CORINTO, msg: "Que esta noche y todo el año brillen con celebraciones y buenos momentos.", cierre: "¡Felicidades!",
+    fondo: (c) => { tGrad(c, [[0, "#04122b"], [1, "#12457a"]]); tEstrellas(c, 8, 50, "#fff"); tFuego(c, 90, 100, 55, "#ffd25e"); tFuego(c, 980, 90, 55, "#ff6b81"); tCiudad(c, 960, "#03122a"); },
+    centro: (c) => tPastel(c, 540, 1040, .85) },
+  { nombre: "Aurora", oscuro: true, banda: T_AZUL, msg: "Que este nuevo año te llene de colores, calma y destinos soñados.", cierre: "¡Que Dios te bendiga siempre!",
+    fondo: (c) => { tGrad(c, [[0, "#021a2e"], [1, "#0b5a6a"]]); tEstrellas(c, 12, 60, "#fff"); tAurora(c); },
+    centro: (c) => { tRegalo(c, 540, 1040, 1.05, T_CORINTO, "#fff"); tRegalo(c, 260, 1040, .65, T_AZUL, "#ffd25e"); tRegalo(c, 830, 1040, .7, "#1d6fb8", "#ffd25e"); } },
+  { nombre: "Azul clásico", oscuro: true, banda: T_CORINTO, msg: "Gracias por sumar siempre. Hoy toca celebrarte a ti.", cierre: "¡Muchas felicidades!",
+    fondo: (c) => { tGrad(c, [[0, "#0a5a9a"], [1, "#002a4d"]]); c.fillStyle = "rgba(255,255,255,.06)"; [[90, 120, 170], [980, 220, 120], [880, 760, 200], [120, 780, 140]].forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }); tConfeti(c, 23, 80, ["#fff", "#ffd25e", "#ff8da0"]); },
+    centro: (c) => { tCupcake(c, 250, 1040, 1.15, T_CORINTO, false); tCupcake(c, 540, 1040, 1.35, "#fff", true); tCupcake(c, 830, 1040, 1.15, T_CORINTO, false); } },
+  { nombre: "Globos al cielo", msg: "Que tus ilusiones suban tan alto como estos globos. ¡Feliz cumpleaños!", cierre: "¡A volar!",
+    fondo: (c) => { tGrad(c, [[0, "#8cc8ff"], [1, "#e9f6ff"]]); tNubes(c, [[80, 180, 1], [700, 140, .9], [380, 760, .7]]); tRacimo(c, 120, 420, .9, [T_CORINTO, T_AZUL, "#f2b632"]); tRacimo(c, 930, 460, .9, [T_AZUL, "#f2b632", T_CORINTO]); },
+    centro: (c) => { tRegalo(c, 540, 1040, 1.05, T_AZUL, T_CORINTO); tAvion(c, 860, 780, .7, -.3, T_CORINTO); } },
+  { nombre: "Flores", msg: "Que tu vida florezca cada día más y que nunca te falte alegría.", cierre: "¡Con mucho cariño!",
+    fondo: (c) => { tGrad(c, [[0, "#ffeef2"], [1, "#fff9ee"]]); const r = tRng(31); for (let i = 0; i < 22; i++) { c.globalAlpha = .55; tFlor(c, r() * 1080, r() * 1080, 20 + r() * 30, i % 3 ? "#f59ab0" : (i % 2 ? "#ffd2dc" : "#9bc9f0")); } c.globalAlpha = 1; },
+    centro: (c) => { tCupcake(c, 300, 1040, 1.3, "#e0587a", true); tCupcake(c, 780, 1040, 1.15, T_AZUL, false); } },
+  { nombre: "Mapa de viajes", msg: "Que tu próximo año sea un viaje lleno de lugares nuevos y buenos recuerdos.", cierre: "¡Buen viaje por la vida!",
+    fondo: (c) => { tGrad(c, [[0, "#f6ecd2"], [1, "#e9d6aa"]]); c.strokeStyle = T_CORINTO; c.globalAlpha = .45; c.setLineDash([2, 14]); c.lineWidth = 5; c.lineCap = "round"; c.beginPath(); c.moveTo(40, 900); c.bezierCurveTo(300, 700, 700, 1000, 1040, 760); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; c.lineCap = "butt"; tAvion(c, 120, 140, .5, .3, T_AZUL); tAvion(c, 960, 960, .45, -.5, T_CORINTO); },
+    centro: (c) => { tMundo(c, 540, 930, 125); tPasaporte(c, 250, 1040, 1.2, -.1); tMaleta(c, 850, 1040, .95, T_AZUL); } },
+  { nombre: "Isla tropical", msg: "Que la vida te regale sol, descanso y muchas aventuras por descubrir.", cierre: "¡Disfruta tu día!",
+    fondo: (c) => { tGrad(c, [[0, "#ffe2a8"], [.55, "#bfe6ff"], [1, "#e9f8ff"]]); tSol(c, 120, 100, 40); tNubes(c, [[640, 120, .8]]); tOlas(c, 820, "#59bde8", 14, 1); tOlas(c, 880, "#2f93d4", 12, 3); tOlas(c, 975, "#0f6fb0", 10, 0); },
+    centro: (c) => { tMaleta(c, 330, 1000, 1, T_CORINTO); tCupcake(c, 740, 1010, 1.1, T_AZUL, true); tAvion(c, 900, 760, .6, -.3, "#fff"); } },
+  { nombre: "Fiesta dorada", oscuro: true, banda: T_CORINTO, msg: "Mereces una celebración de oro. ¡Que este año sea brillante para ti!", cierre: "¡Brillas como nadie!",
+    fondo: (c) => { tGrad(c, [[0, "#002e57"], [1, "#00162d"]]); tCinta(c, 140, "rgba(255,210,94,.18)"); tEstrellas(c, 33, 60, "#ffd25e"); tConfeti(c, 29, 90, ["#ffd25e", "#fff", T_CORINTO]); },
+    centro: (c) => { tPastel(c, 540, 1045, .95); tRacimo(c, 130, 780, .6, ["#ffd25e", "#fff", T_CORINTO]); tRacimo(c, 950, 780, .6, [T_CORINTO, "#ffd25e", "#fff"]); } },
+  { nombre: "Lunares", msg: "Un día especial para una persona especial. ¡Disfrútalo al máximo!", cierre: "¡Un abrazo enorme!",
+    fondo: (c) => { tGrad(c, [[0, "#d7ecff"], [1, "#f2f9ff"]]); tLunares(c, "rgba(0,61,107,.08)", 90); tLunares(c, "rgba(150,0,24,.07)", 180); },
+    centro: (c) => { tRegalo(c, 280, 1040, .85, T_CORINTO, "#fff"); tPastel(c, 700, 1045, .8); tRacimo(c, 960, 800, .5, [T_AZUL, T_CORINTO]); } },
 ];
 
 function tAjustar(c, texto, ancho, tam, estilo = "") {
