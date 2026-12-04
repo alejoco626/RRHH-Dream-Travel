@@ -1276,6 +1276,33 @@ class PruebasContratos(unittest.TestCase):
         self.assertNotIn("MARIO", texto.upper())
         self.assertTrue(os.path.basename(ruta).startswith("Contrato_confidencialidad_Ana_Sofia_Perez_Gomez"))
 
+    def test_contrato_sin_resaltado_y_con_firmas_en_tabulacion(self):
+        import docx
+        d = docx.Document(self.c.generar("confidencialidad", self.DATOS))
+        self.assertEqual(d.element.xpath(".//w:highlight"), [])
+        firmas = [p for p in d.paragraphs if p.text.startswith("\t")]
+        self.assertEqual(len(firmas), 4)
+        for p in firmas:
+            self.assertEqual(p.text.count("\t"), 2)
+            self.assertEqual(len(p._p.xpath("./w:pPr/w:tabs/w:tab")), 2)
+        # el cierre no debe quedar en una página sola: se mantiene junto con la firma
+        self.assertTrue(all(p.paragraph_format.keep_with_next for p in firmas[2:3]))
+
+    def test_editar_conserva_negritas_y_subrayados(self):
+        import docx
+        ruta = self.c.generar("confidencialidad", self.DATOS)
+        ps = documentos.leer_para_editar(ruta)
+        i = next(k for k, p in enumerate(ps) if p["texto"].startswith("QUINTA"))
+        self.assertTrue(ps[i]["tramos"][0]["b"] and ps[i]["tramos"][0]["u"])
+        textos = [p["texto"] for p in ps]
+        textos[i] = textos[i].replace("CINCUENTA MIL", "SESENTA MIL", 1)
+        documentos.guardar_edicion(ruta, textos)
+        d = docx.Document(ruta)
+        self.assertIn("SESENTA MIL", d.paragraphs[i].text)
+        self.assertTrue(d.paragraphs[i].runs[0].bold and d.paragraphs[i].runs[0].underline)
+        nombre = [r for r in d.paragraphs[i].runs if "ANA SOFÍA" in r.text]
+        self.assertTrue(nombre and nombre[0].bold)
+
     def test_validaciones(self):
         for malo, mensaje in (({"edad": "abc"}, "edad"), ({"dpi": "123"}, "13 dígitos"),
                               ({"fecha": "99/99/2026"}, "fecha"), ({"nombre": " "}, "nombre")):

@@ -16,6 +16,17 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.12": {
+        "nuevo": [
+            "El contrato de confidencialidad se puede editar completo desde Vista previa: se ve con sus negritas y subrayados y, al guardar, conserva el formato",
+        ],
+        "cambios": [
+            "Se quitó el subrayado amarillo del contrato",
+        ],
+        "correcciones": [
+            "El contrato ya no cambia de aspecto al imprimirlo o pasarlo a PDF: fuente fija, firmas alineadas y el acta del notario siempre junto a su firma",
+        ],
+    },
     "1.4.11": {
         "nuevo": [
             "El Resumen muestra pruebas, entrevistas, firmas de documentos, cumpleaños y actividades, con el total de hoy y, en pequeño, el de mañana; al hacer clic se ve el detalle",

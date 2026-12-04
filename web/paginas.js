@@ -26,22 +26,25 @@ async function paginaDocumentos(ctx) {
   const st = { ruta: null, sucio: false, areas: [] };
   const lista = h("div"), hoja = h("div", { class: "doc-hoja" }), estado = h("span", { class: "chip" }, "Sin cambios");
   const guardarBtn = h("button", { class: "btn pri", onclick: () => guardar() }, "Guardar cambios");
-  const ajustar = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
   function marcar(s) { st.sucio = s; estado.textContent = s ? "Cambios sin guardar" : "Sin cambios"; estado.className = "chip " + (s ? "av" : ""); }
   async function cargar(ruta) {
     if (st.sucio && !(await confirmar("Tienes cambios sin guardar. ¿Descartarlos?", "Documento", true, "Descartar"))) return;
     st.ruta = ruta; hoja.replaceChildren(esqueleto(8));
     const ps = await intentar(() => llamar("documento_leer", ruta)); if (!ps) return;
     st.areas = ps.map((p) => {
-      const t = h("textarea", { rows: 1, value: p.texto, style: { width: "100%", display: "block", fontWeight: p.negrita ? "700" : "400", textDecoration: p.subrayado ? "underline" : "none", textAlign: { centro: "center", derecha: "right", justificado: "justify" }[p.alineacion] || "left", fontSize: (p.tamano ? p.tamano * 1.25 : 14) + "px", color: p.color ? "#" + p.color : "#111", minHeight: p.texto ? "0" : "12px" } });
-      t.addEventListener("input", () => { ajustar(t); marcar(true); }); return t;
+      // cada párrafo es un bloque editable que conserva sus negritas y subrayados
+      const t = h("div", { class: "doc-par", contentEditable: "plaintext-only", spellcheck: true, style: { textAlign: { centro: "center", derecha: "right", justificado: "justify" }[p.alineacion] || "left", fontSize: (p.tamano ? p.tamano * 1.25 : 14.5) + "px", color: p.color ? "#" + p.color : "#111" } },
+        (p.tramos.length ? p.tramos : []).map((x) => h("span", { style: { fontWeight: x.b ? "700" : "400", fontStyle: x.i ? "italic" : "normal", textDecoration: x.u ? "underline" : "none" } }, x.t)));
+      t.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+      t.addEventListener("input", () => marcar(true));
+      return t;
     });
-    hoja.replaceChildren(...st.areas); st.areas.forEach(ajustar); marcar(false);
+    hoja.replaceChildren(...st.areas); marcar(false);
     $$(".doc-item", lista).forEach((x) => x.classList.toggle("sel", x.dataset.r === ruta));
   }
   async function guardar() {
     if (!st.ruta) return toast("Elige un documento.", "info");
-    const r = await intentar(() => llamar("documento_guardar", st.ruta, st.areas.map((t) => t.value))); if (r) { toast(r.mensaje); marcar(false); }
+    const r = await intentar(() => llamar("documento_guardar", st.ruta, st.areas.map((t) => t.textContent))); if (r) { toast(r.mensaje); marcar(false); }
   }
   async function cargarLista(abrir) {
     const docs = await intentar(() => llamar("documentos_listar")) || [];
@@ -281,7 +284,7 @@ async function paginaContratos(m, ctx) {
       crear.disabled = true; const r = await intentar(() => llamar("contrato_generar", def.clave, datos)); crear.disabled = false;
       if (r) { toast(r.mensaje); ctx.ir("documentos", { ruta: r.documento }); }
     } }, "Crear contrato");
-    return h("div", {}, rejilla, h("div", { style: { display: "flex", gap: "8px", marginTop: "14px", alignItems: "center" } }, crear, h("span", { class: "tenue" }, "Se abre en Vista previa para revisarlo antes de imprimir. * obligatorio")));
+    return h("div", {}, rejilla, h("div", { style: { display: "flex", gap: "8px", marginTop: "14px", alignItems: "center" } }, crear, h("span", { class: "tenue" }, "Se abre en Vista previa, donde puedes editar cualquier parte del texto antes de imprimir. * obligatorio")));
   }
   function pintar() {
     const info = est.info; if (!info) return;

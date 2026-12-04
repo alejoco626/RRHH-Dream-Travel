@@ -1,3 +1,4 @@
+from difflib import SequenceMatcher
 import os
 import re
 import sys
@@ -313,6 +314,11 @@ def listar_documentos():
     return sorted(salida, key=lambda x: x[1], reverse=True)
 
 
+def _corridas_de(parrafo):
+    """Las corridas con texto que se pueden editar (sin imágenes)."""
+    return [r for r in parrafo.runs if not r._r.xpath(".//w:drawing")]
+
+
 def leer_para_editar(ruta):
     d = docx.Document(ruta)
     parrafos = []
@@ -324,8 +330,12 @@ def leer_para_editar(ruta):
             color = str(corrida.font.color.rgb)
         alineacion = {1: "centro", 2: "derecha", 3: "justificado"}.get(
             int(p.alignment) if p.alignment is not None else 0)
+        # cada tramo con su formato, para mostrar las negritas y subrayados como en el documento
+        tramos = [{"t": r.text, "b": bool(r.bold), "i": bool(r.italic), "u": bool(r.underline)}
+                  for r in _corridas_de(p) if r.text]
         parrafos.append({
             "texto": p.text,
+            "tramos": tramos,
             "negrita": bool(corrida is not None and corrida.bold),
             "subrayado": bool(corrida is not None and corrida.underline),
             "tamano": corrida.font.size.pt if corrida is not None and corrida.font.size else None,
@@ -336,13 +346,33 @@ def leer_para_editar(ruta):
 
 
 def _poner_texto(parrafo, texto):
-    corridas = [r for r in parrafo.runs if not r._r.xpath(".//w:drawing")]
+    """Cambia el texto del párrafo sin perder el formato: lo que no se toca conserva su corrida
+    (negrita, subrayado…) y lo que se escribe toma el formato del texto que tiene a su izquierda."""
+    corridas = _corridas_de(parrafo)
     if not corridas:
         parrafo.add_run(texto)
         return
-    corridas[0].text = texto
-    for extra in corridas[1:]:
-        extra.text = ""
+    viejo = "".join(r.text for r in corridas)
+    duenos = []
+    for i, r in enumerate(corridas):
+        duenos += [i] * len(r.text)
+    if not duenos:
+        corridas[0].text = texto
+        return
+    nuevos = []
+    for op, a0, a1, b0, b1 in SequenceMatcher(None, viejo, texto, autojunk=False).get_opcodes():
+        if op == "equal":
+            nuevos += duenos[a0:a1]
+        elif op == "replace":
+            nuevos += [duenos[a0]] * (b1 - b0)
+        elif op == "insert":
+            nuevos += [duenos[a0 - 1] if a0 > 0 else duenos[0]] * (b1 - b0)
+    partes = [""] * len(corridas)
+    for letra, i in zip(texto, nuevos):
+        partes[i] += letra
+    for r, antes, ahora in zip(corridas, [r.text for r in corridas], partes):
+        if ahora != antes:
+            r.text = ahora
 
 
 def guardar_edicion(ruta, textos):
