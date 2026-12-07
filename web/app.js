@@ -1,6 +1,6 @@
 "use strict";
 const ctx = { listas: null, modulos: [], paginas: {}, actual: null, ir: null, insignias: null, refrescarListas: null };
-const ICONOS = { resumen: "🏠", candidatos: "👥", programacion: "🗓️", matriz: "📊", reagendas: "🔁", etapa_pruebas: "📝", etapa_entrevistas: "🎤", etapa_firma: "✍️", empleados: "🧑‍💼", cumpleanos: "🎂", amonestaciones: "⚠️", vacaciones: "🏖️", memorandums: "✉️", ausencias: "🕒", documentos: "📄", contratos: "📑", pendientes: "⏳", respaldos: "💾", configuracion: "⚙️" };
+const ICONOS = { resumen: "🏠", candidatos: "👥", programacion: "🗓️", matriz: "📊", reagendas: "🔁", etapa_pruebas: "📝", etapa_entrevistas: "🎤", etapa_firma: "✍️", empleados: "🧑‍💼", cumpleanos: "🎂", amonestaciones: "⚠️", vacaciones: "🏖️", vac_historial: "📆", memorandums: "✉️", ausencias: "🕒", documentos: "📄", contratos: "📑", pendientes: "⏳", respaldos: "💾", configuracion: "⚙️" };
 
 async function arrancar() {
   await esperarPuente();
@@ -73,6 +73,7 @@ async function crearPagina(m) {
     case "cumpleanos": return paginaCumpleanos(m, ctx);
     case "contratos": return paginaContratos(m, ctx);
     case "memorandums": return paginaMemorandums(m, ctx);
+    case "vac_historial": return paginaVacHistorial(m, ctx);
     case "etapa": return paginaEtapa(m, ctx);
     case "programacion": return paginaProgramacion(m, ctx);
     case "documentos": return paginaDocumentos(ctx);

@@ -80,8 +80,10 @@ CAMPOS = {
         campo("fecha_constancia", "Fecha de la constancia (vacía = día siguiente)", "fecha",
               completo=True),
         campo("observaciones", "Observaciones", "largo"),
+        campo("motivo_rechazo", "Motivo de rechazo (se llena con «Rechazar»)", "largo"),
         campo("archivo_solicitud", "Solicitud firmada y escaneada (PDF)", "archivo", pdf=True),
         campo("archivo_constancia", "Constancia firmada y escaneada (PDF)", "archivo", pdf=True),
+        campo("adjuntos", "Documentos o fotografías de respaldo (por ejemplo, de un rechazo)", "adjuntos"),
     ],
     "memos": [
         campo("empleado_id", "Empleado", "empleado", True, completo=True),
@@ -108,8 +110,8 @@ COLUMNAS = {
                   ("departamento", "Departamento")],
     "amonestaciones": [("empleado", "Empleado"), ("fecha", "Fecha"), ("numero_vez", "Vez"),
                        ("falta", "Falta"), ("archivo", "Comprobante")],
-    "vacaciones": [("folio", "Folio"), ("empleado", "Empleado"), ("fecha_inicio", "Desde"),
-                   ("dias", "Días"), ("archivo_solicitud", "Solicitud"),
+    "vacaciones": [("folio", "Folio"), ("empleado", "Empleado"), ("estado", "Estado"),
+                   ("fecha_inicio", "Desde"), ("dias", "Días"), ("archivo_solicitud", "Solicitud"),
                    ("archivo_constancia", "Constancia")],
     "memos": [("empleado", "Empleado"), ("fecha", "Fecha"), ("tema", "Tema"),
               ("archivo", "Comprobante")],
@@ -136,9 +138,13 @@ MODULOS = {
                            acciones=[("crear_carta", "Crear carta (Word)", "sec")]),
     "vacaciones": dict(tabla="vacaciones", grupo="Personal", titulo="Vacaciones",
                        sub="Solicitud, constancia de goce y comprobantes escaneados",
-                       acciones=[("sugerir_periodo", "Sugerir periodo", "sec"),
+                       acciones=[("aprobar_vacacion", "Aprobar", "pri"),
+                                 ("rechazar_vacacion", "Rechazar", "peligro"),
+                                 ("sugerir_periodo", "Sugerir periodo", "sec"),
                                  ("crear_solicitud", "Crear solicitud", "sec"),
                                  ("crear_constancia", "Crear constancia", "sec")]),
+    "vac_historial": dict(grupo="Personal", titulo="Historial de vacaciones", tipo="vac_historial",
+                          sub="Periodos, días gozados y pendientes de cada empleado"),
     "memorandums": dict(grupo="Personal", titulo="Memorándums", tipo="memorandums",
                         sub="Políticas internas generales: se redactan con vista previa y se guardan con las firmas"),
     "ausencias": dict(tabla="ausencias", grupo="Personal", titulo="Ausencias",
@@ -523,6 +529,19 @@ class Api:
             if datos["dias"] != logica.dias_vacaciones(datos["fecha_inicio"], datos["fecha_fin"]):
                 raise ValueError("Los días de goce no coinciden con las fechas. Cambia los días, "
                                  "el último día o la fecha de regreso y se ajustan solos.")
+            emp = bd.obtener("empleados", datos["empleado_id"])
+            if emp and emp.get("fecha_ingreso") and datos["fecha_inicio"] < logica.a_iso(emp["fecha_ingreso"]):
+                raise ValueError("El primer día de goce no puede ser anterior a la fecha de ingreso "
+                                 f"({logica.formatear(emp['fecha_ingreso'])}).")
+            if datos["dias"] <= 0:
+                raise ValueError("El rango no incluye días hábiles (los domingos no cuentan).")
+            for v in bd.listar("vacaciones"):
+                if (v["empleado_id"] == datos["empleado_id"] and v["id"] != id_actual
+                        and v.get("estado") != "Rechazada"
+                        and datos["fecha_inicio"] <= v["fecha_fin"] and datos["fecha_fin"] >= v["fecha_inicio"]):
+                    raise ValueError(f"Se traslapa con la solicitud {v['folio'] or '#' + str(v['id'])} "
+                                     f"({logica.formatear(v['fecha_inicio'])} al {logica.formatear(v['fecha_fin'])}, "
+                                     f"{v['estado'].lower()}).")
             if datos["folio"] and any(v["folio"] == datos["folio"] and v["id"] != id_actual
                                       for v in bd.listar("vacaciones")):
                 raise ValueError(f"El folio {datos['folio']} ya existe. Escribe otro.")
@@ -546,6 +565,8 @@ class Api:
                         datos[c["clave"]] = a.get("actual") or None
             adjuntos = adjuntos or []
             _copiar_adjuntos(True, adjuntos, copiadas)
+            if tabla == "vacaciones" and id_actual is None:
+                datos["estado"] = "En espera"
             if tabla == "vacaciones" and not datos.get("folio"):
                 datos["folio"] = bd.siguiente_folio(datos["fecha_solicitud"][:4])
             nuevo_id = bd.guardar(tabla, datos, id_actual)
@@ -646,6 +667,101 @@ class Api:
         emp = bd.obtener("empleados", int(empleado_id)) if empleado_id not in (None, "") else None
         return logica.autorizadores(emp.get("grupo")) if emp else []
 
+    def _solicitudes_de(self, empleado_id):
+        return [v for v in bd.listar("vacaciones") if v["empleado_id"] == empleado_id]
+
+    def _decidir_vacacion(self, nombre, id_registro, extra):
+        r = bd.obtener("vacaciones", id_registro)
+        if r is None:
+            raise ValueError("La solicitud ya no existe.")
+        if r["estado"] != "En espera":
+            raise ValueError(f"Esta solicitud ya está {r['estado'].lower()}.")
+        if nombre == "rechazar_vacacion":
+            motivo = str((extra or {}).get("motivo") or "").strip()
+            if len(motivo) < 3:
+                raise ValueError("Escribe el motivo del rechazo.")
+            bd.guardar("vacaciones", {"estado": "Rechazada", "motivo_rechazo": motivo}, id_registro)
+            return {"mensaje": "Solicitud rechazada.", "recargar": id_registro}
+        emp = bd.obtener("empleados", r["empleado_id"])
+        otras = [v for v in self._solicitudes_de(r["empleado_id"]) if v["id"] != id_registro]
+        sl = logica.saldo_vacaciones(emp.get("fecha_ingreso"), otras, {"id": id_registro, "dias": r["dias"]},
+                                     dias_periodo=configuracion.PARAMETROS["dias_vacaciones"])
+        cargo = logica.texto_cargo(sl, sl["asignacion"][id_registro]) if sl else ""
+        bd.guardar("vacaciones", {"estado": "Aprobada", "aprobada_fecha": date.today().isoformat(),
+                                  "cargo": cargo, "motivo_rechazo": None}, id_registro)
+        faltan = [x for x in ("archivo_solicitud", "archivo_constancia") if not r.get(x)]
+        aviso = " Falta subir la solicitud o la constancia firmada: aparece en Pendientes de completar." if faltan else ""
+        return {"mensaje": "Solicitud aprobada." + (f" Cargada a: {cargo}." if cargo else "") + aviso,
+                "recargar": id_registro}
+
+    @seguro
+    def vacaciones_saldo(self, empleado_id, fecha_inicio, fecha_fin, id_actual=None):
+        """Saldo del empleado y a qué periodo(s) se cargaría la solicitud que se está escribiendo."""
+        emp = bd.obtener("empleados", int(empleado_id)) if empleado_id not in (None, "") else None
+        if not emp:
+            return None
+        dp = configuracion.PARAMETROS["dias_vacaciones"]
+        otras = [v for v in self._solicitudes_de(emp["id"]) if v["id"] != (int(id_actual) if id_actual else None)]
+        base = logica.saldo_vacaciones(emp.get("fecha_ingreso"), otras, dias_periodo=dp)
+        if base is None:
+            return {"sin_ingreso": True}
+        r = {"vigente": f"{logica.formatear(base['periodos'][base['vigente']]['desde'])} – "
+                        f"{logica.formatear(base['periodos'][base['vigente']]['hasta'])}",
+             "pendientes": logica.texto_dias(base["pendientes"]),
+             "en_espera": sum(1 for v in otras if v["estado"] == "En espera"), "cargo": "", "adelanto": ""}
+        a, b = logica.parsear_fecha(fecha_inicio), logica.parsear_fecha(fecha_fin)
+        if a and b and b >= a and logica.dias_vacaciones(a, b) > 0:
+            sl = logica.saldo_vacaciones(emp.get("fecha_ingreso"), otras, {"id": -1, "dias": logica.dias_vacaciones(a, b)},
+                                         dias_periodo=dp)
+            r["cargo"] = logica.texto_cargo(sl, sl["asignacion"][-1])
+            if sl["adelantados"] > base["adelantados"]:
+                r["adelanto"] = logica.texto_dias(sl["adelantados"] - base["adelantados"])
+        return r
+
+    @seguro
+    def vacaciones_historial(self):
+        dp = configuracion.PARAMETROS["dias_vacaciones"]
+        todas = bd.listar("vacaciones")
+        filas = []
+        for e in bd.listar("empleados"):
+            mias = [v for v in todas if v["empleado_id"] == e["id"]]
+            sl = logica.saldo_vacaciones(e.get("fecha_ingreso"), mias, dias_periodo=dp)
+            filas.append({"id": e["id"], "nombre": e["nombre_completo"], "departamento": e.get("departamento") or "",
+                          "ingreso": logica.formatear(e.get("fecha_ingreso")) if e.get("fecha_ingreso") else "",
+                          "vigente": (f"{logica.formatear(sl['periodos'][sl['vigente']]['desde'])} – "
+                                      f"{logica.formatear(sl['periodos'][sl['vigente']]['hasta'])}") if sl else "",
+                          "gozados": logica.texto_dias(sl["gozados"]) if sl else "",
+                          "pendientes": logica.texto_dias(sl["pendientes"]) if sl else "",
+                          "total": len(mias), "aprobadas": sum(v["estado"] == "Aprobada" for v in mias),
+                          "rechazadas": sum(v["estado"] == "Rechazada" for v in mias),
+                          "en_espera": sum(v["estado"] == "En espera" for v in mias)})
+        return {"filas": sorted(filas, key=lambda f: f["nombre"]), "dias_periodo": dp}
+
+    @seguro
+    def vacaciones_empleado(self, empleado_id):
+        e = bd.obtener("empleados", int(empleado_id))
+        if e is None:
+            raise ValueError("El empleado ya no existe.")
+        dp = configuracion.PARAMETROS["dias_vacaciones"]
+        mias = sorted(self._solicitudes_de(e["id"]), key=lambda v: v["id"], reverse=True)
+        sl = logica.saldo_vacaciones(e.get("fecha_ingreso"), mias, dias_periodo=dp)
+        r = {"nombre": e["nombre_completo"], "departamento": e.get("departamento") or "",
+             "ingreso": logica.formatear(e.get("fecha_ingreso")) if e.get("fecha_ingreso") else "",
+             "dias_periodo": dp, "sin_ingreso": sl is None,
+             "solicitudes": [{"id": v["id"], "folio": v["folio"] or "", "inicio": logica.formatear(v["fecha_inicio"]),
+                              "fin": logica.formatear(v["fecha_fin"]), "dias": logica.texto_dias(v["dias"]),
+                              "estado": v["estado"], "cargo": v.get("cargo") or "",
+                              "motivo": v.get("motivo_rechazo") or "",
+                              "firmado": bool(v.get("archivo_solicitud") and v.get("archivo_constancia"))} for v in mias]}
+        if sl:
+            r.update(gozados=logica.texto_dias(sl["gozados"]), pendientes=logica.texto_dias(sl["pendientes"]),
+                     adelantados=logica.texto_dias(sl["adelantados"]),
+                     periodos=[{"numero": p["k"] + 1, "desde": logica.formatear(p["desde"]),
+                                "hasta": logica.formatear(p["hasta"]), "usados": logica.texto_dias(p["usados"]),
+                                "disponibles": logica.texto_dias(p["disponibles"]), "estado": p["estado"]}
+                               for p in reversed(sl["periodos"])])
+        return r
+
     # ------------------------------------------------------------------ acciones
     def _generar(self, funcion, clave, id_registro, mensaje):
         ruta = funcion(bd.obtener(MODULOS[clave]["tabla"], id_registro))
@@ -661,6 +777,8 @@ class Api:
         if nombre == "crear_constancia":
             return self._generar(documentos.generar_constancia_vacaciones, clave, id_registro,
                                  "Constancia creada.")
+        if nombre in ("aprobar_vacacion", "rechazar_vacacion"):
+            return self._decidir_vacacion(nombre, id_registro, extra)
         if nombre == "crear_carta":
             return self._generar(documentos.generar_amonestacion, clave, id_registro,
                                  "Carta de amonestación creada.")
@@ -942,6 +1060,14 @@ class Api:
         if not 1 <= dias <= 365:
             raise ValueError("Los días de aviso deben ser un número entre 1 y 365.")
         estado["dias_cumpleanos"] = dias
+        if "dias_vacaciones" in estado:
+            try:
+                dv = int(estado["dias_vacaciones"])
+            except (TypeError, ValueError):
+                dv = 0
+            if not 1 <= dv <= 60:
+                raise ValueError("Los días de vacaciones por periodo deben ser un número entre 1 y 60.")
+            estado["dias_vacaciones"] = dv
         if "avisos_cumpleanos" in estado:
             estado["avisos_cumpleanos"] = _leer_dias_aviso(estado["avisos_cumpleanos"])
         if "contrato" in estado:

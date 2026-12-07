@@ -774,6 +774,70 @@ class PruebasApi(unittest.TestCase):
             self.assertTrue(a.resumen()["ok"] and a.pendientes()["ok"] and a.insignias()["ok"])
 
 
+class PruebasVacacionesPeriodos(unittest.TestCase):
+    """Periodos de 15 días por año, aprobación con cargo, rechazo y validaciones (como en Toolsgt)."""
+
+    def _api(self, t):
+        return PruebasApi._api(self, t)
+
+    def _solicitud(self, a, emp, inicio, fin, dias):
+        v = a.nuevo("vacaciones")["datos"]["valores"]
+        v.update(empleado_id=str(emp), fecha_solicitud="01/12/2026", autoriza="X", fecha_inicio=inicio, fecha_fin=fin,
+                 dias=dias, periodo_desde="01/03/2025", periodo_hasta="28/02/2026")
+        return a.guardar("vacaciones", None, v)
+
+    def test_saldo_reparte_en_periodos(self):
+        import logica
+        sol = [{"id": 1, "estado": "Aprobada", "dias": 10, "aprobada_fecha": "2026-01-01"},
+               {"id": 2, "estado": "Aprobada", "dias": 10, "aprobada_fecha": "2026-02-01"},
+               {"id": 3, "estado": "En espera", "dias": 5}]
+        sl = logica.saldo_vacaciones("2024-03-01", sol, hoy="2026-12-07")
+        self.assertEqual(sl["asignacion"][1], [(0, 10)])
+        self.assertEqual(sl["asignacion"][2], [(0, 5), (1, 5)])
+        self.assertEqual(sl["gozados"], 20)
+        self.assertEqual(sl["vigente"], 2)
+        self.assertEqual(sl["pendientes"], 15 * 3 - 20)
+        self.assertEqual(sl["periodos"][2]["estado"], "Vigente")
+        self.assertIsNone(logica.saldo_vacaciones("", sol))
+
+    def test_flujo_aprobar_rechazar_y_validaciones(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = self._api(t)
+            emp = a.guardar("empleados", None, dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Ana",
+                                                    puesto="Reclutador", departamento="Ventas", fecha_ingreso="01/03/2024"))["datos"]["id"]
+            # antes del ingreso
+            self.assertFalse(self._solicitud(a, emp, "01/02/2024", "02/02/2024", "2")["ok"])
+            r = self._solicitud(a, emp, "07/12/2026", "11/12/2026", "5")
+            self.assertTrue(r["ok"], r)
+            idv = r["datos"]["id"]
+            self.assertEqual(bd.obtener("vacaciones", idv)["estado"], "En espera")
+            # traslape con la solicitud en espera
+            self.assertFalse(self._solicitud(a, emp, "09/12/2026", "10/12/2026", "2")["ok"])
+            self.assertEqual(bd.pendientes() and [p for p in bd.pendientes() if p["tabla"] == "vacaciones"], [])
+            ap = a.accion("vacaciones", "aprobar_vacacion", idv)
+            self.assertTrue(ap["ok"], ap)
+            fila = bd.obtener("vacaciones", idv)
+            self.assertEqual(fila["estado"], "Aprobada")
+            self.assertIn("Periodo 1", fila["cargo"])
+            self.assertTrue([p for p in bd.pendientes() if p["tabla"] == "vacaciones"])
+            self.assertFalse(a.accion("vacaciones", "aprobar_vacacion", idv)["ok"])
+            otra = self._solicitud(a, emp, "14/12/2026", "15/12/2026", "2")["datos"]["id"]
+            self.assertFalse(a.accion("vacaciones", "rechazar_vacacion", otra, {"motivo": ""})["ok"])
+            self.assertTrue(a.accion("vacaciones", "rechazar_vacacion", otra, {"motivo": "Temporada alta"})["ok"])
+            self.assertEqual(bd.obtener("vacaciones", otra)["estado"], "Rechazada")
+            # una rechazada no estorba: el mismo rango se puede volver a pedir
+            self.assertTrue(self._solicitud(a, emp, "14/12/2026", "15/12/2026", "2")["ok"])
+            s = a.vacaciones_saldo(emp, "21/12/2026", "23/12/2026")["datos"]
+            from datetime import date as _d
+            hoy = _d.today()
+            iniciados = hoy.year - 2024 + (1 if (hoy.month, hoy.day) >= (3, 1) else 0)
+            self.assertEqual(float(s["pendientes"]), 15 * iniciados - 5)
+            h = a.vacaciones_historial()["datos"]["filas"][0]
+            self.assertEqual((h["aprobadas"], h["rechazadas"], h["en_espera"]), (1, 1, 1))
+            d = a.vacaciones_empleado(emp)["datos"]
+            self.assertEqual(d["periodos"][0]["usados"], "0")
+
+
 class PruebasMemorandums(unittest.TestCase):
     _api = PruebasApi._api
     """Memorándums generales: documento Word, guardado, varios documentos firmados y últimos valores."""

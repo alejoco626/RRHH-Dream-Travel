@@ -1,6 +1,6 @@
 "use strict";
 /* ======= formulario genérico a partir del esquema ======= */
-function crearForm(mod, ctx) {
+function crearForm(mod, ctx, idActual = () => null) {
   const entradas = {}, archivos = {};
   let adjuntos = [];
   let guia = "fecha_fin";
@@ -63,6 +63,23 @@ function crearForm(mod, ctx) {
   const pon = (k, v) => { if (entradas[k]) entradas[k].value = v; };
   const val = (k) => (entradas[k] ? entradas[k].value : "");
   if (mod.tabla === "vacaciones") {
+    const saldo = h("div", { class: "campo completo saldo-vac", style: { display: "none" } });
+    const destino = raiz.querySelector('[data-k="periodo_desde"]');
+    if (destino) destino.before(saldo); else raiz.append(saldo);
+    const pintarSaldo = debounce(async () => {
+      const id = val("empleado_id");
+      if (!id) { saldo.style.display = "none"; return; }
+      const r = await intentar(() => llamar("vacaciones_saldo", id, val("fecha_inicio"), val("fecha_fin"), idActual()), true);
+      if (!r) { saldo.style.display = "none"; return; }
+      saldo.style.display = "";
+      if (r.sin_ingreso) { saldo.replaceChildren(h("b", {}, "Saldo de vacaciones"), h("div", { class: "tenue" }, "El empleado no tiene una fecha de ingreso válida; no se pueden calcular sus periodos.")); return; }
+      saldo.replaceChildren(h("b", {}, "Saldo de vacaciones"),
+        h("div", {}, `Periodo vigente: ${r.vigente} · Días pendientes de gozar: `, h("b", {}, r.pendientes), ` · Solicitudes en espera: ${r.en_espera}`),
+        r.cargo ? h("div", {}, "Al aprobarse, se cargaría a: " + r.cargo) : null,
+        r.adelanto ? h("div", { class: "aviso-vac" }, `Se tomarían ${r.adelanto} días de un periodo que aún no inicia (adelanto de vacaciones).`) : null);
+    }, 300);
+    ["empleado_id", "fecha_inicio", "fecha_fin", "dias"].forEach((k) => { entradas[k].addEventListener("change", pintarSaldo); entradas[k].addEventListener("input", pintarSaldo); });
+    mod.alCargar = pintarSaldo;
     const goce = debounce(async (origen) => {
       if (origen === "fecha_inicio") origen = guia; else guia = origen;
       const r = await intentar(() => llamar("calcular_goce", origen, { fecha_inicio: val("fecha_inicio"), dias: val("dias"), fecha_fin: val("fecha_fin"), fecha_regreso: val("fecha_regreso") }), true);
@@ -92,6 +109,7 @@ function crearForm(mod, ctx) {
     });
     if (adj !== undefined && adj !== null) { adjuntos = adj.map((a) => ({ ...a })); const e = archivos["__adjuntos"]; if (e) e.pinta(); }
     guia = "fecha_fin";
+    if (mod.alCargar) mod.alCargar();
   }
   function leer() {
     const v = {};
@@ -112,7 +130,7 @@ function crearForm(mod, ctx) {
 async function paginaCrud(mod, ctx, opciones = {}) {
   const sinForm = mod.formulario === false;
   const st = { id: null, busca: "", persona: null, etapa: null, filas: [] };
-  const form = sinForm ? null : crearForm(mod, ctx);
+  const form = sinForm ? null : crearForm(mod, ctx, () => st.id);
   const titulo = h("h3", {}, "Nuevo registro");
   const tbody = h("tbody"), total = h("span", { class: "total" });
   const buscador = h("input", { placeholder: "Buscar…", oninput: debounce(() => { st.busca = buscador.value; cargarLista(); }, 200) });
@@ -121,7 +139,7 @@ async function paginaCrud(mod, ctx, opciones = {}) {
   const informeBtn = h("button", { class: "btn sec", style: { display: "none" }, onclick: () => abrirInforme(mod, st.persona) }, "Ver informes");
 
   const btn = (a, ejecutar, peq) => h("button", { class: (peq ? "peq " : "") + "btn " + (a.tipo === "pri" ? "pri" : a.tipo === "peligro" ? "peligro" : a.tipo === "fan" ? "fan" : "sec"), onclick: () => ejecutar(a) }, a.texto);
-  const NECESITA_ID = ["eliminar", "avanzar_ausencia"];
+  const NECESITA_ID = ["eliminar", "avanzar_ausencia", "aprobar_vacacion", "rechazar_vacacion"];
   const GUARDAR_ANTES = ["crear_solicitud", "crear_constancia", "crear_carta", "avanzar_ausencia"];
 
   async function cargarLista(seleccionar) {
@@ -142,6 +160,7 @@ async function paginaCrud(mod, ctx, opciones = {}) {
     if (!v) return (k === "adjuntos" || k.startsWith("archivo")) ? h("span", { class: "chip av" }, "Pendiente") : "";
     if (k === "adjuntos" || k.startsWith("archivo")) return h("span", { class: "chip ok" }, "✓ " + v);
     if (k === "situacion") return h("span", { class: "chip " + (v.startsWith("Atras") ? "mal" : v === "Hoy" ? "av" : v === "Asistió" || v === "Realizada" ? "ok" : "") }, v);
+    if (k === "estado" && mod.tabla === "vacaciones") return h("span", { class: "chip " + (v === "Aprobada" ? "ok" : v === "Rechazada" ? "mal" : "av") }, v);
     if (k === "etapa" || k === "resultado") return h("span", { class: "chip" }, v);
     return v;
   }
@@ -204,6 +223,10 @@ async function paginaCrud(mod, ctx, opciones = {}) {
     let extra = {};
     if (["descartar", "descartar_registro"].includes(id)) {
       const m = await preguntar("Descartar candidato", "Motivo por el que no continúa (opcional).\nPasará a la sección No aprobados:", "", true);
+      if (m === null) return; extra = { motivo: m };
+    }
+    if (id === "rechazar_vacacion") {
+      const m = await preguntar("Rechazar solicitud", "Motivo del rechazo (obligatorio):", "", true);
       if (m === null) return; extra = { motivo: m };
     }
     await procesar(await intentar(() => llamar("accion", mod.clave, id, st.id, extra)));

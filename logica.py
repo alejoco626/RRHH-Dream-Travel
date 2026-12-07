@@ -147,6 +147,75 @@ def periodo_vencido(ingreso, referencia):
     return inicio, aniversario - timedelta(days=1)
 
 
+def _periodo_k(ingreso, k):
+    """Periodo número k (0 = el primero): del aniversario al día anterior del siguiente."""
+    return (_aniversario(ingreso, ingreso.year + k),
+            _aniversario(ingreso, ingreso.year + k + 1) - timedelta(days=1))
+
+
+def _indice_periodo(ingreso, dia):
+    if dia < ingreso:
+        return 0
+    k = dia.year - ingreso.year
+    while k > 0 and _periodo_k(ingreso, k)[0] > dia:
+        k -= 1
+    while _periodo_k(ingreso, k + 1)[0] <= dia:
+        k += 1
+    return k
+
+
+def saldo_vacaciones(ingreso, solicitudes, extra=None, hoy=None, dias_periodo=15):
+    """Reparte los días aprobados (en orden de aprobación) llenando cada periodo antes de pasar al
+    siguiente. `extra` ({"id", "dias"}) simula una solicitud más. Devuelve None sin ingreso válido."""
+    ingreso = parsear_fecha(ingreso)
+    if ingreso is None:
+        return None
+    hoy = parsear_fecha(hoy) if hoy else date.today()
+    aprobadas = sorted((r for r in solicitudes if r.get("estado") == "Aprobada"),
+                       key=lambda r: (str(r.get("aprobada_fecha") or ""), r.get("id") or 0))
+    if extra:
+        aprobadas = [r for r in aprobadas if r.get("id") != extra["id"]] + [dict(extra)]
+    usados, asignacion, p, gozados = [], {}, 0, 0.0
+    for r in aprobadas:
+        dias = float(r.get("dias") or 0)
+        partes = []
+        if not extra or r.get("id") != extra["id"]:
+            gozados += dias
+        while dias > 1e-9:
+            while len(usados) <= p:
+                usados.append(0.0)
+            tomar = min(dias_periodo - usados[p], dias)
+            if tomar > 0:
+                usados[p] += tomar
+                dias -= tomar
+                partes.append((p, tomar))
+            if usados[p] >= dias_periodo - 1e-9:
+                p += 1
+        asignacion[r["id"]] = partes
+    vigente = _indice_periodo(ingreso, hoy)
+    periodos, pendientes, adelantados = [], 0.0, 0.0
+    for k in range(max(vigente, len(usados) - 1) + 1):
+        desde, hasta = _periodo_k(ingreso, k)
+        u = usados[k] if k < len(usados) else 0.0
+        iniciado = desde <= hoy
+        if iniciado:
+            pendientes += dias_periodo - u
+        else:
+            adelantados += u
+        periodos.append({"k": k, "desde": desde, "hasta": hasta, "usados": u, "disponibles": dias_periodo - u,
+                         "estado": "Por iniciar" if not iniciado else "Vigente" if k == vigente else "Finalizado"})
+    return {"ingreso": ingreso, "periodos": periodos, "vigente": vigente, "pendientes": pendientes,
+            "adelantados": adelantados, "gozados": gozados, "asignacion": asignacion,
+            "dias_periodo": dias_periodo}
+
+
+def texto_cargo(saldo, partes):
+    return " · ".join(
+        f"Periodo {k + 1} ({formatear(saldo['periodos'][k]['desde'])} – "
+        f"{formatear(saldo['periodos'][k]['hasta'])}): {texto_dias(d)} días" for k, d in partes
+        if k < len(saldo["periodos"]))
+
+
 GRUPOS_AUTORIZACION = {
     "Supervisiones": ["JACKELINE ACEYTUNO", "MAGDALENA"],
     "Personal administrativo": ["JACKELINE ACEYTUNO", "MAGDALENA"],

@@ -15,7 +15,7 @@ DEPARTAMENTOS = ["Ventas", "Reservas", "Visas", "Asistencia", "Procesos y contro
 TEMAS_MEMO = ["Paso 1: Creación de chat de discusión y brief sin errores",
               "Paso 2: Idea correcta del paquete"]
 GRUPOS = list(logica.GRUPOS_AUTORIZACION)
-PARAMETROS = {"dias_cumpleanos": 45, "avisos_cumpleanos": [3, 2, 1]}
+PARAMETROS = {"dias_cumpleanos": 45, "avisos_cumpleanos": [3, 2, 1], "dias_vacaciones": 15}
 CLAVE = "configuracion"
 
 
@@ -33,6 +33,7 @@ def _estado():
         "area": documentos.AREA,
         "ciudad": documentos.CIUDAD,
         "dias_cumpleanos": PARAMETROS["dias_cumpleanos"],
+        "dias_vacaciones": PARAMETROS["dias_vacaciones"],
         "avisos_cumpleanos": list(PARAMETROS["avisos_cumpleanos"]),
         "contrato": dict(contratos.CONTRATO),
         "sel_fuentes": list(sel.FUENTES),
@@ -153,6 +154,9 @@ def aplicar(datos):
     dias = datos.get("dias_cumpleanos")
     if isinstance(dias, int) and not isinstance(dias, bool) and 1 <= dias <= 365:
         PARAMETROS["dias_cumpleanos"] = dias
+    dv = datos.get("dias_vacaciones")
+    if isinstance(dv, int) and not isinstance(dv, bool) and 1 <= dv <= 60:
+        PARAMETROS["dias_vacaciones"] = dv
     if isinstance(datos.get("contrato"), dict):
         for k in contratos.CONTRATO:
             if isinstance(datos["contrato"].get(k), str):

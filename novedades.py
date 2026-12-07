@@ -16,6 +16,17 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.14": {
+        "nuevo": [
+            "Vacaciones con periodos: cada año de trabajo otorga 15 días (se cambia en Configuración) y se ve cuántos lleva gozados y cuántos le quedan pendientes",
+            "Aprobar o rechazar solicitudes: el rechazo pide el motivo y permite adjuntar respaldos; al aprobar se indica a qué periodo se cargan los días",
+            "Nueva sección «Historial de vacaciones» con los periodos y las solicitudes de cada empleado",
+        ],
+        "cambios": [
+            "Las solicitudes nuevas quedan «En espera»; Pendientes de completar solo pide los documentos firmados de las aprobadas",
+            "No se permite pedir vacaciones antes del ingreso, sin días hábiles o que se traslapen con otra solicitud",
+        ],
+    },
     "1.4.13": {
         "nuevo": [
             "Memorándums generales: llenas los datos a la izquierda y ves la hoja en vivo a la derecha, con el formato de política interna",

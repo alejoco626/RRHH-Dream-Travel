@@ -345,3 +345,6 @@ tr.sep-mes td{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform
 .mp-medidor{position:absolute;left:-9999px;top:0;visibility:hidden;font-family:"Century Gothic","Segoe UI",sans-serif;font-size:14.67px}
 @media(max-width:1100px){.mp-split{grid-template-columns:1fr;grid-auto-rows:minmax(300px,auto)}}
 .mp-hoja b,.mp-hoja span,.mp-medidor b,.mp-medidor span{display:inline}
+
+.saldo-vac{background:var(--hover);border:1px solid var(--borde);border-radius:12px;padding:10px 12px;display:grid;gap:4px;font-size:13px}
+.aviso-vac{color:var(--aviso);font-weight:600;font-size:13px}

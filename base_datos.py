@@ -38,7 +38,8 @@ COLUMNAS = {
     "vacaciones": ["empleado_id", "folio", "fecha_solicitud", "fecha_inicio",
                    "fecha_fin", "dias", "periodo_desde", "periodo_hasta",
                    "autoriza", "fecha_constancia", "observaciones",
-                   "archivo_solicitud", "archivo_constancia"],
+                   "archivo_solicitud", "archivo_constancia", "estado", "motivo_rechazo",
+                   "aprobada_fecha", "cargo"],
     "memos": ["empleado_id", "fecha", "tema", "emisor", "observaciones", "archivo"],
     "memorandums": ["titulo", "fecha", "datos", "documento"],
     "ausencias": ["empleado_id", "tipo", "fecha", "fecha_fin", "dias", "motivo", "etapa",
@@ -54,7 +55,7 @@ COLUMNAS = {
                      "reporte", "notas", "convocatoria"],
 }
 CON_EMPLEADO = ("amonestaciones", "vacaciones", "memos", "ausencias")
-VERSION_ESQUEMA = 12
+VERSION_ESQUEMA = 13
 CATEGORIAS_ADJUNTO = ["CV", "Prueba de Excel", "Otro"]
 EXT_ADJUNTOS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".xlsm")
 
@@ -85,7 +86,11 @@ CREATE TABLE {nombre} (
     fecha_constancia TEXT,
     observaciones TEXT,
     archivo_solicitud TEXT,
-    archivo_constancia TEXT
+    archivo_constancia TEXT,
+    estado TEXT NOT NULL DEFAULT 'Aprobada',
+    motivo_rechazo TEXT,
+    aprobada_fecha TEXT,
+    cargo TEXT
 );"""
 
 ESQUEMA = (
@@ -309,6 +314,12 @@ def crear_tablas():
                 _migrar_a_v2(con)
         with con:
             con.executescript(ESQUEMA)
+            if version < 13:
+                cols = [r["name"] for r in con.execute("PRAGMA table_info(vacaciones)")]
+                for columna, tipo in (("estado", "TEXT NOT NULL DEFAULT 'Aprobada'"), ("motivo_rechazo", "TEXT"),
+                                      ("aprobada_fecha", "TEXT"), ("cargo", "TEXT")):
+                    if columna not in cols:
+                        con.execute(f"ALTER TABLE vacaciones ADD COLUMN {columna} {tipo}")
             if version < 12:
                 cols = [r["name"] for r in con.execute("PRAGMA table_info(candidatos)")]
                 for columna in ("fecha_firma", "hora_firma"):
@@ -480,6 +491,8 @@ def pendientes():
     resultado = []
     for tabla, etiqueta, requisitos in reglas:
         for fila in listar(tabla):
+            if tabla == "vacaciones" and fila.get("estado") != "Aprobada":
+                continue  # solo las aprobadas deben tener sus documentos firmados
             referencia = fila.get("candidato") or fila.get("empleado") or ""
             if tabla == "vacaciones" and fila.get("folio"):
                 referencia = f"{referencia} ({fila['folio']})"
