@@ -25,6 +25,7 @@ NOVEDADES = {
         "cambios": [
             "Las solicitudes nuevas quedan «En espera»; Pendientes de completar solo pide los documentos firmados de las aprobadas",
             "No se permite pedir vacaciones antes del ingreso, sin días hábiles o que se traslapen con otra solicitud",
+            "Se quitaron las franjas de color de los avisos y mensajes, y los puntos de colores de las líneas de tiempo",
         ],
     },
     "1.4.13": {

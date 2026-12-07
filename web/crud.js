@@ -235,11 +235,11 @@ async function paginaCrud(mod, ctx, opciones = {}) {
   const barraAcc = h("div", { class: "acciones" }, (mod.acciones || []).map((a) => btn(a, ejecutar)));
   const cab = h("div", { class: "cab" }, h("div", {}, h("h1", {}, mod.titulo), h("p", {}, mod.sub)),
     h("div", { class: "acc" }, personaSel, informeBtn, (mod.cabecera || []).map((a) => btn(a, ejecutar)), sinForm ? null : h("button", { class: "btn pri", onclick: () => { nuevo(); toast("Formulario nuevo: completa los datos y pulsa Guardar.", "info"); } }, "+ Nuevo")));
-  const lista = h("div", { class: "tarjeta lista" }, h("div", { class: "franja" }),
+  const lista = h("div", { class: "tarjeta lista" }, 
     h("div", { class: "barra" }, buscador, total),
     h("div", { class: "scroll", style: { flex: 1 } }, h("table", {}, h("thead", {}, h("tr", {}, mod.columnas.map((c) => h("th", {}, c.titulo)))), tbody)),
     sinForm ? barraAcc : null);
-  const panel = sinForm ? null : h("div", { class: "tarjeta form c2" }, h("div", { class: "franja" }),
+  const panel = sinForm ? null : h("div", { class: "tarjeta form c2" }, 
     h("div", { class: "tit" }, titulo), h("div", { class: "scroll int", style: { flex: 1 } }, form.el),
     h("div", { class: "acciones" }, h("button", { class: "btn pri", onclick: () => guardar() }, "Guardar"), h("button", { class: "btn sec", onclick: () => nuevo() }, "Limpiar"),
       st.id === null ? null : null, h("button", { class: "btn peligro", onclick: () => ejecutar({ id: "eliminar" }) }, "Eliminar"), ...(mod.acciones || []).map((a) => btn(a, ejecutar, true))));
