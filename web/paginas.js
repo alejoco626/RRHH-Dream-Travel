@@ -269,7 +269,7 @@ async function paginaContratos(m, ctx) {
       let x;
       if (c.tipo === "empleado") {
         x = h("select", {}, h("option", { value: "" }, "— Escribir a mano —"), est.info.empleados.map((e) => h("option", { value: e.id }, e.nombre)));
-        x.addEventListener("change", () => { const e = est.info.empleados.find((y) => String(y.id) === x.value); if (e) { ctl.nombre.value = e.nombre; ctl.nombre.dispatchEvent(new Event("input")); } });
+        x.addEventListener("change", () => { const e = est.info.empleados.find((y) => String(y.id) === x.value); if (e) { ctl.nombre.value = e.nombre; ctl.nombre.dispatchEvent(new Event("input")); if (e.dpi && ctl.dpi) { ctl.dpi.value = e.dpi; ctl.dpi.dispatchEvent(new Event("input")); } } });
       } else if (c.tipo === "lista") x = sel(c.opciones, c.defecto);
       else if (c.tipo === "fecha") { x = h("input", { value: c.defecto === "hoy" ? hoyTexto(est.info.hoy) : "" }); mascaraFecha(x); }
       else if (c.tipo === "dpi") { x = h("input", { inputMode: "numeric", maxLength: 17, placeholder: "13 dígitos" }); x.addEventListener("input", () => { x.value = x.value.replace(/[^\d ]/g, ""); }); }

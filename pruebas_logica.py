@@ -713,10 +713,14 @@ class PruebasApi(unittest.TestCase):
         a._dialogos = lambda tipo, **kw: os.path.join(t, kw.get("nombre") or "salida.xlsx")
         return a
 
-    def _emp(self, a, nombre="Ana", grupo=None):
+    _n_emp = 0
+
+    def _emp(self, a, nombre="Ana López", grupo=None):
+        PruebasApi._n_emp += 1
         v = a.nuevo("empleados")["datos"]["valores"]
-        v.update(nombre_completo=nombre, puesto="Reclutador", departamento="Ventas",
-                 fecha_ingreso="01/03/2023")
+        v.update(nombre_completo=nombre if " " in nombre else nombre + " López", puesto="Reclutador",
+                 departamento="Ventas", fecha_ingreso="01/03/2023", fecha_cumpleanos="15/05/1995",
+                 dpi=f"{PruebasApi._n_emp:013d}", correo=f"persona{PruebasApi._n_emp}@dreamandtravel.com")
         if grupo:
             v["grupo"] = grupo
         return a.guardar("empleados", None, v)["datos"]["id"]
@@ -728,7 +732,8 @@ class PruebasApi(unittest.TestCase):
             r = a.guardar("empleados", None, v)
             self.assertFalse(r["ok"])
             self.assertIn("Nombre completo", r["error"])
-            v.update(nombre_completo="Ana", puesto="X", departamento="Y", fecha_ingreso="31/02/2020")
+            v.update(nombre_completo="Ana López", puesto="X", departamento="Y", fecha_ingreso="31/02/2020",
+                     fecha_cumpleanos="15/05/1995", dpi="1234567890123", correo="a@b.com")
             self.assertIn("Fecha no válida", a.guardar("empleados", None, v)["error"])
             self.assertFalse(a.obtener("empleados", 99)["ok"])
 
@@ -803,8 +808,10 @@ class PruebasVacacionesPeriodos(unittest.TestCase):
     def test_flujo_aprobar_rechazar_y_validaciones(self):
         with tempfile.TemporaryDirectory() as t:
             a = self._api(t)
-            emp = a.guardar("empleados", None, dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Ana",
-                                                    puesto="Reclutador", departamento="Ventas", fecha_ingreso="01/03/2024"))["datos"]["id"]
+            emp = a.guardar("empleados", None, dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Ana López",
+                                                    puesto="Reclutador", departamento="Ventas", fecha_ingreso="01/03/2024",
+                                                    fecha_cumpleanos="15/05/1995", dpi="1234567890123",
+                                                    correo="ana@dreamandtravel.com"))["datos"]["id"]
             # antes del ingreso
             self.assertFalse(self._solicitud(a, emp, "01/02/2024", "02/02/2024", "2")["ok"])
             r = self._solicitud(a, emp, "07/12/2026", "11/12/2026", "5")
@@ -836,6 +843,54 @@ class PruebasVacacionesPeriodos(unittest.TestCase):
             self.assertEqual((h["aprobadas"], h["rechazadas"], h["en_espera"]), (1, 1, 1))
             d = a.vacaciones_empleado(emp)["datos"]
             self.assertEqual(d["periodos"][0]["usados"], "0")
+
+
+class PruebasEmpleadosYCv(unittest.TestCase):
+    """DPI y correo únicos al ingresar un empleado; revisión automática de CV."""
+
+    def test_validaciones_de_empleado(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = PruebasApi._api(self, t)
+            base = dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Ana López", puesto="X",
+                        departamento="Y", fecha_ingreso="01/03/2023", fecha_cumpleanos="15/05/1995",
+                        dpi="1234 56789 0123", correo="Ana@Dreamandtravel.com")
+            r = a.guardar("empleados", None, base)
+            self.assertTrue(r["ok"], r)
+            fila = bd.listar("empleados")[0]
+            self.assertEqual((fila["dpi"], fila["correo"]), ("1234567890123", "ana@dreamandtravel.com"))
+            self.assertIn("DPI", a.guardar("empleados", None, dict(base, correo="otro@x.com"))["error"])
+            self.assertIn("correo", a.guardar("empleados", None, dict(base, dpi="9999999999999"))["error"])
+            self.assertIn("13", a.guardar("empleados", None, dict(base, dpi="123", correo="o@x.com"))["error"])
+            self.assertIn("nombre completo", a.guardar("empleados", None, dict(base, nombre_completo="Ana", dpi="9999999999999", correo="o@x.com"))["error"])
+            self.assertIn("16 años", a.guardar("empleados", None, dict(base, fecha_cumpleanos="15/05/2020", dpi="9999999999999", correo="o@x.com"))["error"])
+            self.assertTrue(a.guardar("empleados", fila["id"], dict(base, puesto="Z"))["ok"])  # editarse a sí mismo
+
+    def test_revision_de_cv(self):
+        import cv_analisis
+        texto = ("Ana López\nana@correo.com 5555-1234\nExperiencia\nAgencia de viajes Sol - Asesora de ventas "
+                 "Enero 2021 - Actual\nHotel Plaza - Recepcionista 03/2018 - 12/2020\nEducación\n"
+                 "Licenciatura en Administración (cursando)\nHabilidades\n" + "texto " * 160)
+        r = cv_analisis.analizar(texto)["criterios"]
+        self.assertGreaterEqual(r["ventas"]["nota"], 2)
+        self.assertGreaterEqual(r["turismo"]["nota"], 3)
+        self.assertEqual(r["formacion"]["nota"], 4)
+        self.assertEqual(r["permanencia"]["nota"], 5)
+        self.assertGreaterEqual(r["presentacion"]["nota"], 4)
+        vacio = cv_analisis.analizar("Juan Pérez\nsin datos útiles " * 10)["criterios"]
+        self.assertEqual(vacio["ventas"]["nota"], 0)
+        self.assertIsNone(vacio["permanencia"]["nota"])
+
+    def test_cv_por_api_usa_el_cv_guardado(self):
+        import docx
+        with tempfile.TemporaryDirectory() as t:
+            a = PruebasApi._api(self, t)
+            cid = bd.guardar("candidatos", {"nombre": "Luis Gómez", "estado": "Nuevo"})
+            self.assertTrue(a.cv_analizar(cid)["datos"]["sin_cv"])
+            d = docx.Document(); d.add_paragraph("Asesor de ventas en agencia de viajes. Atención al cliente. " * 5)
+            ruta = os.path.join(t, "cv.docx"); d.save(ruta)
+            r = a.cv_analizar(cid, ruta)["datos"]
+            self.assertEqual(len(r["criterios"]), 6)
+            self.assertFalse(a.cv_analizar(cid, os.path.join(t, "x.txt"))["ok"])
 
 
 class PruebasMemorandums(unittest.TestCase):

@@ -247,10 +247,12 @@ async function abrirEvaluacion(id, cfg) {
       h("div", {}, chip(c.grupo, claseGrupo(c.grupo))));
     bloques.forEach((b, i) => { const k = cfg.pruebas[i][0]; b.pct.replaceChildren(chipPct(c.resultados[k], cfg)); });
   }, 120);
+  const poner = {};
   const secciones = det.secciones.map((sec, i) => {
     const ch = h("span", {});
     const filas = sec.criterios.map((cr) => {
       const botones = [];
+      poner[cr.criterio] = (n) => { cr.calificacion = n; botones.forEach((x, k) => x.classList.toggle("on", n === k)); };
       if (cr.maximo === 10) {
         const inp = h("input", { type: "number", min: 0, max: 10, step: 0.5, value: cr.calificacion ?? "", class: "num-eval", placeholder: "0–10" });
         inp.addEventListener("input", () => { cr.calificacion = inp.value === "" ? null : Number(inp.value); calcular(); });
@@ -266,6 +268,24 @@ async function abrirEvaluacion(id, cfg) {
       const inp = h("input", { type: "number", min: 0, max: 10, step: 0.5, value: sec.global ?? "", class: "num-eval", placeholder: "0–10" });
       inp.addEventListener("input", () => { sec.global = inp.value === "" ? null : Number(inp.value); calcular(); });
       filas.push(h("div", { class: "ce global" }, h("span", { class: "ct" }, "Nota global sobre 10 (solo si no hay detalle por criterio)"), inp));
+    }
+    if (i === 0) {
+      const info = h("div", { class: "nota-cv", style: { display: "none" } });
+      const analizar = h("button", { type: "button", class: "btn sec peq", onclick: async () => {
+        let origen = null;
+        let r = await intentar(() => llamar("cv_analizar", id, null));
+        if (r && r.sin_cv) {
+          const f = await intentar(() => llamar("elegir_archivos", false, false)); if (!f || !f.length) return;
+          origen = f[0].ruta; r = await intentar(() => llamar("cv_analizar", id, origen));
+        }
+        if (!r) return;
+        r.criterios.forEach((c) => { if (poner[c.criterio] && c.nota !== null) poner[c.criterio](c.nota); });
+        calcular();
+        info.style.display = "";
+        info.replaceChildren(h("b", {}, "Calificación sugerida con " + r.archivo + ". Puedes cambiar cualquier nota."),
+          ...r.criterios.map((c) => h("div", {}, `${c.criterio.split(",")[0]}: `, h("b", {}, c.nota === null ? "sin nota" : c.nota + "/5"), " · " + c.motivo)));
+      } }, "Analizar CV y sugerir notas");
+      filas.unshift(h("div", { class: "ce" }, h("span", { class: "ct tenue" }, "Lee el CV guardado del candidato (o el que elijas) y llena las notas; se pueden cambiar a mano."), analizar), info);
     }
     const bloque = h("details", { class: "sec-eval", open: i === 0 }, h("summary", {}, h("b", {}, sec.nombre), ch), h("div", { class: "crits" }, filas));
     bloques.push({ pct: ch });

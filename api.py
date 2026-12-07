@@ -24,6 +24,7 @@ import ausencias
 import base_datos as bd
 import configuracion
 import contratos
+import cv_analisis
 import datos_json
 import documentos
 import evaluacion as ev
@@ -48,10 +49,12 @@ def campo(clave, etiqueta, tipo="texto", req=False, opciones=None, completo=Fals
 CAMPOS = {
     "empleados": [
         campo("nombre_completo", "Nombre completo", req=True, completo=True),
+        campo("dpi", "DPI (13 dígitos)", req=True),
+        campo("correo", "Correo de la empresa", req=True),
         campo("puesto", "Puesto", "opcion", True, ranking.PUESTOS),
         campo("departamento", "Departamento", "opcion", True, configuracion.DEPARTAMENTOS),
-        campo("fecha_ingreso", "Fecha de ingreso", "fecha"),
-        campo("fecha_cumpleanos", "Fecha de nacimiento", "fecha"),
+        campo("fecha_ingreso", "Fecha de ingreso", "fecha", True),
+        campo("fecha_cumpleanos", "Fecha de nacimiento", "fecha", True),
         campo("grupo", "Grupo de autorización de vacaciones", "opcion", False,
               configuracion.GRUPOS, completo=True),
     ],
@@ -130,8 +133,7 @@ MODULOS = {
     "etapa_entrevistas": dict(grupo="Embudo de selección", titulo="Entrevistas", tipo="etapa", etapa="entrevistas"),
     "etapa_firma": dict(grupo="Embudo de selección", titulo="Firma de documentos", tipo="etapa", etapa="firma"),
     "empleados": dict(tabla="empleados", grupo="Personal", titulo="Empleados",
-                      sub="Nombre, puesto y departamento son obligatorios; lo demás puedes ir "
-                          "completándolo"),
+                      sub="Todos los datos del empleado son obligatorios; el DPI y el correo no se pueden repetir"),
     "cumpleanos": dict(grupo="Personal", titulo="Cumpleaños", tipo="cumpleanos"),
     "amonestaciones": dict(tabla="amonestaciones", grupo="Personal", titulo="Amonestaciones",
                            sub="Cartas de amonestación y su comprobante firmado",
@@ -513,6 +515,8 @@ class Api:
             elif k == "numero_vez":
                 v = int(v)
             datos[k] = v if v not in ("", None) else None
+        if tabla == "empleados":
+            self._validar_empleado(datos, id_actual)
         if tabla == "ausencias":
             dias = ausencias.dias_de(datos["fecha"], datos.get("fecha_fin"))
             if dias is None:
@@ -546,6 +550,32 @@ class Api:
                                       for v in bd.listar("vacaciones")):
                 raise ValueError(f"El folio {datos['folio']} ya existe. Escribe otro.")
         return datos
+
+    @staticmethod
+    def _validar_empleado(datos, id_actual):
+        nombre = datos["nombre_completo"]
+        if len(nombre.split()) < 2 or not re.fullmatch(r"[^\W\d_][^\W\d_ .'\-]*(?:[ .'\-]+[^\W\d_]+)+\.?", nombre):
+            raise ValueError("Escribe el nombre completo (nombre y apellido), solo con letras.")
+        datos["dpi"] = re.sub(r"\s", "", datos["dpi"] or "")
+        if not re.fullmatch(r"\d{13}", datos["dpi"]):
+            raise ValueError("El DPI debe tener exactamente 13 dígitos.")
+        datos["correo"] = (datos["correo"] or "").strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", datos["correo"]):
+            raise ValueError("El correo electrónico no es válido.")
+        hoy = date.today()
+        if datos["fecha_ingreso"] > hoy.isoformat():
+            raise ValueError("La fecha de ingreso no puede ser futura.")
+        nac = date.fromisoformat(datos["fecha_cumpleanos"])
+        edad = (hoy - nac).days / 365.25
+        if edad < 16 or edad > 100:
+            raise ValueError("La fecha de nacimiento no es válida (la persona debe tener al menos 16 años).")
+        for e in bd.listar("empleados"):
+            if e["id"] == id_actual:
+                continue
+            if e.get("dpi") and e["dpi"] == datos["dpi"]:
+                raise ValueError(f"Ya existe un empleado con ese DPI ({e['nombre_completo']}).")
+            if e.get("correo") and e["correo"].lower() == datos["correo"]:
+                raise ValueError(f"Ese correo ya está registrado ({e['nombre_completo']}).")
 
     @seguro
     def guardar(self, clave, id_actual, valores, adjuntos=None):
@@ -958,6 +988,7 @@ class Api:
                 "laborales": [{"departamento": d, "listo": False} for d in configuracion.DEPARTAMENTOS],
                 "faltan": contratos.faltan_datos_representante(),
                 "empleados": [{"id": e["id"], "nombre": e["nombre_completo"], "puesto": e.get("puesto") or "",
+                               "dpi": e.get("dpi") or "",
                                "departamento": e.get("departamento") or ""} for e in bd.listar("empleados")],
                 "hoy": date.today().isoformat()}
 
@@ -1618,6 +1649,25 @@ class Api:
                     c["calificacion"] = None
         resultado["pendientes"] = detalle.get("pendientes", "") or ""
         return resultado
+
+    @seguro
+    def cv_analizar(self, id_registro, origen=None):
+        """Propone la nota de cada criterio de la sección «Revisión del CV» leyendo el archivo."""
+        c = bd.obtener("candidatos", id_registro)
+        if c is None:
+            raise ValueError("El candidato ya no existe.")
+        ruta = origen
+        if not ruta:
+            cvs = [a for a in bd.adjuntos_de("candidatos", id_registro) if a.get("categoria") == "CV"]
+            if not cvs:
+                return {"sin_cv": True}
+            ruta = bd.ruta_archivo(cvs[-1]["archivo"])
+            if not os.path.exists(ruta):
+                raise ValueError("El CV guardado ya no está disponible en la carpeta de datos.")
+        r = cv_analisis.analizar(cv_analisis.leer_texto(ruta))
+        return {"archivo": os.path.basename(ruta), "resumen": r["resumen"],
+                "criterios": [{"criterio": cv_analisis.CRITERIOS[k], "nota": v["nota"], "motivo": v["motivo"]}
+                              for k, v in r["criterios"].items()]}
 
     @seguro
     def evaluacion_calcular(self, detalle):

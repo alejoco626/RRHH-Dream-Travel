@@ -16,6 +16,15 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.15": {
+        "nuevo": [
+            "Revisión automática del CV: en la evaluación, «Analizar CV y sugerir notas» lee el CV del candidato (PDF o Word) y propone la nota de cada criterio; todas se pueden cambiar a mano",
+            "Al ingresar un empleado ahora se piden el DPI (13 dígitos) y el correo de la empresa; no se pueden repetir",
+        ],
+        "cambios": [
+            "Se validan el nombre completo, la fecha de ingreso (no futura) y la edad mínima de 16 años",
+        ],
+    },
     "1.4.14": {
         "nuevo": [
             "Vacaciones con periodos: cada año de trabajo otorga 15 días (se cambia en Configuración) y se ve cuántos lleva gozados y cuántos le quedan pendientes",

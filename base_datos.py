@@ -28,7 +28,7 @@ RUTA_DB = os.path.join(CARPETA_DATOS, "rrhh.db")
 
 COLUMNAS = {
     "empleados": ["nombre_completo", "puesto", "departamento", "fecha_ingreso",
-                  "fecha_cumpleanos", "correo", "grupo"],
+                  "fecha_cumpleanos", "correo", "grupo", "dpi"],
     "pruebas": ["candidato", "puesto", "fecha", "fecha_prueba", "tipo_prueba", "puntaje",
                 "observaciones", "archivo", "detalle"],
     "entrevistas": ["candidato", "telefono", "puesto", "fecha", "hora", "entrevistador",
@@ -55,7 +55,7 @@ COLUMNAS = {
                      "reporte", "notas", "convocatoria"],
 }
 CON_EMPLEADO = ("amonestaciones", "vacaciones", "memos", "ausencias")
-VERSION_ESQUEMA = 13
+VERSION_ESQUEMA = 14
 CATEGORIAS_ADJUNTO = ["CV", "Prueba de Excel", "Otro"]
 EXT_ADJUNTOS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".xlsm")
 
@@ -68,7 +68,8 @@ CREATE TABLE {nombre} (
     fecha_ingreso TEXT,
     fecha_cumpleanos TEXT,
     correo TEXT,
-    grupo TEXT
+    grupo TEXT,
+    dpi TEXT
 );"""
 
 TPL_VACACIONES = """
@@ -314,6 +315,8 @@ def crear_tablas():
                 _migrar_a_v2(con)
         with con:
             con.executescript(ESQUEMA)
+            if version < 14 and "dpi" not in [r["name"] for r in con.execute("PRAGMA table_info(empleados)")]:
+                con.execute("ALTER TABLE empleados ADD COLUMN dpi TEXT")
             if version < 13:
                 cols = [r["name"] for r in con.execute("PRAGMA table_info(vacaciones)")]
                 for columna, tipo in (("estado", "TEXT NOT NULL DEFAULT 'Aprobada'"), ("motivo_rechazo", "TEXT"),
