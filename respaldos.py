@@ -20,7 +20,7 @@ CLAVE_EXTERNA = "carpeta_respaldo_externa"
 
 NOMBRES = {
     "empleados": "Empleados", "amonestaciones": "Amonestaciones", "vacaciones": "Vacaciones",
-    "memos": "Memorándums", "ausencias": "Ausencias", "embudo": "Candidatos (embudo)",
+    "memos": "Memorándums (anteriores, por empleado)", "memorandums": "Memorándums", "ausencias": "Ausencias", "embudo": "Candidatos (embudo)",
     "pruebas": "Pruebas", "entrevistas": "Entrevistas", "adjuntos": "Archivos de candidatos",
 }
 

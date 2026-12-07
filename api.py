@@ -5,6 +5,7 @@ Cada método público lo llama JavaScript y devuelve {"ok": True, "datos": ...} 
 aaaa-mm-dd en la base de datos.
 """
 import base64
+import copy
 import functools
 import http.client
 import json
@@ -31,6 +32,7 @@ import logica
 import ranking
 import seleccion as sel
 import respaldos
+import memorandum
 import novedades
 import version
 from config_app import ARCHIVO_ERRORES
@@ -137,8 +139,8 @@ MODULOS = {
                        acciones=[("sugerir_periodo", "Sugerir periodo", "sec"),
                                  ("crear_solicitud", "Crear solicitud", "sec"),
                                  ("crear_constancia", "Crear constancia", "sec")]),
-    "memos": dict(tabla="memos", grupo="Personal", titulo="Memorándums",
-                  sub="Políticas internas firmadas por cada empleado"),
+    "memorandums": dict(grupo="Personal", titulo="Memorándums", tipo="memorandums",
+                        sub="Políticas internas generales: se redactan con vista previa y se guardan con las firmas"),
     "ausencias": dict(tabla="ausencias", grupo="Personal", titulo="Ausencias",
                       sub="Faltas, permisos e incapacidades, desde que se reportan hasta su cierre",
                       acciones=[("avanzar_ausencia", "Siguiente etapa", "sec")]),
@@ -845,6 +847,78 @@ class Api:
     def contrato_generar(self, clave, datos):
         ruta = contratos.generar(clave, datos or {})
         return {"mensaje": "Contrato creado.", "documento": ruta}
+
+    # ------------------------------------------------------------------ memorándums generales
+    def _memo_fila(self, f):
+        d = json.loads(f["datos"] or "{}")
+        return {"id": f["id"], "titulo": f["titulo"], "fecha": f["fecha"],
+                "firmados": len(bd.adjuntos_de("memorandums", f["id"])), "firmas": len(d.get("firmas") or [])}
+
+    @seguro
+    def memorandum_info(self):
+        guardado = bd.leer_config("memorandum_ultimo", "")
+        base = copy.deepcopy(memorandum.DEFECTO)
+        try:
+            base.update({k: v for k, v in json.loads(guardado).items() if k in ("para", "de", "compromiso", "firmas")})
+        except ValueError:
+            pass
+        base["fecha"] = base["fecha_capacitacion"] = date.today().isoformat()
+        return {"lista": [self._memo_fila(f) for f in bd.listar("memorandums")], "defecto": base,
+                "hoy": date.today().isoformat(), "max_firmas": memorandum.MAX_FIRMAS}
+
+    @seguro
+    def memorandum_obtener(self, id_registro):
+        f = bd.obtener("memorandums", id_registro)
+        if f is None:
+            raise ValueError("El memorándum ya no existe.")
+        return {"id": f["id"], "datos": json.loads(f["datos"]), "adjuntos": self._adjuntos_de("memorandums", f["id"])}
+
+    @seguro
+    def memorandum_guardar(self, id_registro, datos, adjuntos=None):
+        d = dict(datos or {})
+        for k in ("fecha", "fecha_capacitacion"):
+            if str(d.get(k) or "").strip():
+                try:
+                    d[k] = logica.parsear_fecha(d[k]).isoformat()
+                except (ValueError, AttributeError):
+                    raise ValueError("Hay una fecha que no es válida (usa día/mes/año).") from None
+        d = memorandum.validar(d)
+        adjuntos = adjuntos or []
+        copiadas = []
+        try:
+            _copiar_adjuntos(True, adjuntos, copiadas)
+            nuevo = bd.guardar("memorandums", {"titulo": d["titulo"], "fecha": d["fecha"],
+                                               "datos": json.dumps(d, ensure_ascii=False)}, id_registro)
+            actuales = {a["id"] for a in adjuntos if a.get("id")}
+            for previo in bd.adjuntos_de("memorandums", nuevo):
+                if previo["id"] not in actuales:
+                    bd.quitar_adjunto(previo["id"])
+            for a in adjuntos:
+                if not a.get("id"):
+                    bd.agregar_adjunto("memorandums", nuevo, a["archivo"], "Memo firmado")
+        except BaseException:
+            _deshacer_copias(copiadas)
+            raise
+        bd.guardar_config("memorandum_ultimo", json.dumps(
+            {k: d[k] for k in ("para", "de", "compromiso", "firmas")}, ensure_ascii=False))
+        r = self.memorandum_obtener(nuevo)["datos"]
+        r["lista"] = [self._memo_fila(f) for f in bd.listar("memorandums")]
+        return r
+
+    @seguro
+    def memorandum_eliminar(self, id_registro):
+        bd.eliminar("memorandums", id_registro)
+        return [self._memo_fila(f) for f in bd.listar("memorandums")]
+
+    @seguro
+    def memorandum_documento(self, datos):
+        d = dict(datos or {})
+        for k in ("fecha", "fecha_capacitacion"):
+            if str(d.get(k) or "").strip():
+                d[k] = logica.parsear_fecha(d[k]).isoformat()
+        ruta = memorandum.generar(d)
+        self._abrir_ruta(ruta)
+        return {"mensaje": "Memorándum creado y abierto en Word.", "documento": ruta}
 
     # ------------------------------------------------------------------ configuración
     @seguro

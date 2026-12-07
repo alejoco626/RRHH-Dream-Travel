@@ -317,3 +317,31 @@ tr.sep-mes td{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform
 .ag-man{grid-area:m;font-size:11.5px;color:var(--sec)}
 @media (max-width:1250px){.agenda{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:900px){.agenda{grid-template-columns:repeat(2,1fr)}}
+
+/* Memorándums: formulario + hoja en vivo */
+.mp-split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,2fr) 3fr;gap:16px}
+.mp-form{padding:0 6px 20px 0}
+.mp-grupo{background:var(--tarjeta);border:1px solid var(--borde);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.mp-grupo h4{margin:0 0 10px;font-size:13px;color:var(--azul)}
+.mp-chk{display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:8px;cursor:pointer}
+.mp-sec{border:1px solid var(--borde);border-radius:10px;padding:8px;margin-bottom:8px;background:var(--bg)}
+.mp-sec textarea{margin-top:6px}
+.mp-n{background:var(--azul);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:12px;flex:none}
+.mp-fir{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-bottom:6px}
+.mp-visor{overflow:auto;background:#e4e9f0;border-radius:14px;padding:12px;min-width:0}
+.mp-hojas{display:flex;flex-direction:column;gap:16px;align-items:center}
+.mp-hoja{position:relative;flex:none;width:816px;height:1056px;background:#fff;box-shadow:0 2px 12px rgba(20,36,58,.22);font-family:"Century Gothic","Segoe UI",sans-serif;font-size:14.67px;color:#000;overflow:hidden}
+.mp-marco{position:absolute;inset:24px;border:5px double #800000;pointer-events:none}
+.mp-enc{position:absolute;left:62px;right:62px;top:46px;height:84px;display:grid;grid-template-columns:4.75fr 1.3fr 1.45fr;align-items:center;gap:0}
+.mp-enc-t{border:1px solid #000;padding:6px 8px;font-size:16px;line-height:1.25;height:100%;box-sizing:border-box;overflow:hidden}
+.mp-enc-h{border:1px solid #000;border-left:0;height:100%;box-sizing:border-box;display:grid;place-items:center;color:#c00000;font-weight:700;font-size:14.67px}
+.mp-enc-l{width:100px;justify-self:end;max-height:80px;object-fit:contain}
+.mp-cuerpo{position:absolute;left:62px;right:62px;top:138px;bottom:64px;overflow:hidden}
+.mp-cuerpo .mmp,.mp-medidor .mmp{margin:0 0 10px;text-align:justify;line-height:1.2;white-space:pre-wrap}
+.mp-cuerpo .mmp.t,.mp-medidor .mmp.t{font-weight:700;text-align:left}
+.mp-v{margin:0 0 10px;padding-left:34px;line-height:1.2;text-align:left}.mp-v li{margin-bottom:2px}
+.mp-firmas{display:flex;justify-content:space-around;margin-top:44px;text-align:center}
+.mp-firma{flex:1;line-height:1.2}
+.mp-medidor{position:absolute;left:-9999px;top:0;visibility:hidden;font-family:"Century Gothic","Segoe UI",sans-serif;font-size:14.67px}
+@media(max-width:1100px){.mp-split{grid-template-columns:1fr;grid-auto-rows:minmax(300px,auto)}}
+.mp-hoja b,.mp-hoja span,.mp-medidor b,.mp-medidor span{display:inline}

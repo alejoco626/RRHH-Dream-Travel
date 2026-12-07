@@ -16,6 +16,16 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.13": {
+        "nuevo": [
+            "Memorándums generales: llenas los datos a la izquierda y ves la hoja en vivo a la derecha, con el formato de política interna",
+            "Cada memorándum admite una o varias firmas y uno o varios documentos firmados escaneados",
+            "«Abrir en Word» crea el documento listo para imprimir; el número de hoja se actualiza solo",
+        ],
+        "cambios": [
+            "Memorándums ya no es por empleado: se guardan como políticas generales y recuerdan el último «Para», «De» y firmantes",
+        ],
+    },
     "1.4.12": {
         "nuevo": [
             "El contrato de confidencialidad se puede editar completo desde Vista previa: se ve con sus negritas y subrayados y, al guardar, conserva el formato",

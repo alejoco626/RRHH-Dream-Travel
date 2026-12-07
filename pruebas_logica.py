@@ -756,9 +756,7 @@ class PruebasApi(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             a = self._api(t)
             emp = self._emp(a)
-            m = a.nuevo("memos")["datos"]["valores"]
-            m.update(empleado_id=str(emp), fecha="02/11/2026", tema=configuracion.TEMAS_MEMO[0])
-            a.guardar("memos", None, m)
+            bd.guardar("memos", {"empleado_id": emp, "fecha": "2026-11-02", "tema": configuracion.TEMAS_MEMO[0]})
             self.assertEqual(len(a.informe("memos", emp, "", "")["datos"]["filas"]), 1)
             self.assertEqual(len(a.informe("memos", emp, "03/11/2026", "")["datos"]["filas"]), 0)
             self.assertFalse(a.informe("memos", None, "x", "")["ok"])
@@ -767,13 +765,73 @@ class PruebasApi(unittest.TestCase):
             viejo = c["temas_memo"][0]
             c["temas_memo"][0] = "Tema nuevo"
             a.config_guardar(c, [{"lista": "temas_memo", "viejo": viejo, "nuevo": "Tema nuevo"}])
-            self.assertEqual(a.listar("memos")["datos"]["filas"][0]["celdas"][2], "Tema nuevo")
+            self.assertEqual(bd.listar("memos")[0]["tema"], "Tema nuevo")
             c["dias_cumpleanos"] = "0"
             self.assertFalse(a.config_guardar(c)["ok"])
             configuracion.restablecer()
             self.assertTrue(a.respaldo_crear()["datos"]["ok"])
             self.assertEqual(len(a.respaldos_estado()["datos"]["lista"]), 1)
             self.assertTrue(a.resumen()["ok"] and a.pendientes()["ok"] and a.insignias()["ok"])
+
+
+class PruebasMemorandums(unittest.TestCase):
+    _api = PruebasApi._api
+    """Memorándums generales: documento Word, guardado, varios documentos firmados y últimos valores."""
+
+    DATOS = dict(titulo="Orden de atención", fecha="07/12/2026", fecha_capacitacion="07/12/2026",
+                 intro="Texto con **negrita**.\n- uno\n- dos",
+                 secciones=[{"titulo": "Primera", "texto": "Contenido"}],
+                 firmas=[{"nombre": "", "cargo": "Diseñadora"}, {"nombre": "Ana", "cargo": "Supervisora"}])
+
+    def test_documento_word_con_firmas_y_hoja_automatica(self):
+        import docx, memorandum
+        with tempfile.TemporaryDirectory() as t:
+            self._api(t)
+            d = dict(self.DATOS, fecha="2026-12-07", fecha_capacitacion="2026-12-07")
+            ruta = memorandum.generar(d, os.path.join(t, "m.docx"))
+            doc = docx.Document(ruta)
+            texto = "\n".join(p.text for p in doc.paragraphs)
+            self.assertIn("7 de diciembre de 2026", texto)
+            self.assertIn("1. Primera", texto)
+            self.assertEqual(len(doc.tables), 1)
+            self.assertEqual(len(doc.tables[0].columns), 2)
+            self.assertIn("NUMPAGES", doc.sections[0].header._element.xml)
+
+    def test_validaciones(self):
+        import memorandum
+        with self.assertRaises(ValueError):
+            memorandum.validar(dict(self.DATOS, titulo="", fecha="2026-12-07"))
+        with self.assertRaises(ValueError):
+            memorandum.validar(dict(self.DATOS, fecha="2026-12-07", fecha_capacitacion=""))
+        self.assertEqual(memorandum.bloques_de_texto("a\n- x\n- y\n\nb"), [("p", "a"), ("v", ["x", "y"]), ("p", "b")])
+
+    def test_guardar_varios_firmados_y_recordar_valores(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = self._api(t)
+            archivos = []
+            for n in ("uno.pdf", "dos.pdf", "tres.pdf"):
+                p = os.path.join(t, n); open(p, "wb").write(b"%PDF-1.4"); archivos.append({"origen": p, "nombre": n})
+            r = a.memorandum_guardar(None, self.DATOS, archivos)
+            self.assertTrue(r["ok"], r)
+            idm = r["datos"]["lista"][0]["id"]
+            self.assertEqual(r["datos"]["lista"][0]["firmados"], 3)
+            o = a.memorandum_obtener(idm)["datos"]
+            self.assertEqual(len(o["adjuntos"]), 3)
+            self.assertEqual(o["datos"]["fecha"], "2026-12-07")
+            # quitar uno y guardar de nuevo
+            quedan = [x for x in o["adjuntos"] if x["nombre"] != "dos.pdf"]
+            a.memorandum_guardar(idm, self.DATOS, quedan)
+            self.assertEqual(len(a.memorandum_obtener(idm)["datos"]["adjuntos"]), 2)
+            info = a.memorandum_info()["datos"]
+            self.assertEqual(info["defecto"]["firmas"][1]["nombre"], "Ana")
+            self.assertEqual(a.memorandum_eliminar(idm)["datos"], [])
+            self.assertEqual(bd.adjuntos_de("memorandums", idm), [])
+
+    def test_sin_titulo_no_guarda(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = self._api(t)
+            r = a.memorandum_guardar(None, dict(self.DATOS, titulo=""), [])
+            self.assertFalse(r["ok"])
 
 
 class PruebasSeleccion(PruebasBase):
