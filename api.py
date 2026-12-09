@@ -558,6 +558,8 @@ class Api:
         if len(nombre.split()) < 2 or not re.fullmatch(r"[^\W\d_][^\W\d_ .'\-]*(?:[ .'\-]+[^\W\d_]+)+\.?", nombre):
             raise ValueError("Escribe el nombre completo (nombre y apellido), solo con letras.")
         hoy = date.today()
+        datos["puesto"] = datos.get("puesto") or ""        # la base no admite nulo en estas dos
+        datos["departamento"] = datos.get("departamento") or ""
         datos["dpi"] = re.sub(r"\s", "", datos.get("dpi") or "") or None
         if datos["dpi"] and not re.fullmatch(r"\d{13}", datos["dpi"]):
             raise ValueError("El DPI debe tener exactamente 13 dígitos.")
