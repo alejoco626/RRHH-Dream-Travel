@@ -865,6 +865,15 @@ class PruebasEmpleadosYCv(unittest.TestCase):
             self.assertIn("16 años", a.guardar("empleados", None, dict(base, fecha_cumpleanos="15/05/2020", dpi="9999999999999", correo="o@x.com"))["error"])
             self.assertTrue(a.guardar("empleados", fila["id"], dict(base, puesto="Z"))["ok"])  # editarse a sí mismo
 
+    def test_empleado_solo_con_nombre_y_nacimiento(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = PruebasApi._api(self, t)
+            v = dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Luis Gómez", fecha_cumpleanos="03/08/1990")
+            self.assertTrue(a.guardar("empleados", None, v)["ok"])
+            v2 = dict(v, nombre_completo="Rosa Pérez")
+            self.assertTrue(a.guardar("empleados", None, v2)["ok"])  # sin DPI ni correo no chocan
+            self.assertIn("13", a.guardar("empleados", None, dict(v, nombre_completo="Eva Ruiz", dpi="12"))["error"])
+
     def test_revision_de_cv(self):
         import cv_analisis
         texto = ("Ana López\nana@correo.com 5555-1234\nExperiencia\nAgencia de viajes Sol - Asesora de ventas "

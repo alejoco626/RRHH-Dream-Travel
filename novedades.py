@@ -16,6 +16,11 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.16": {
+        "cambios": [
+            "Empleados y cumpleaños: solo el nombre y la fecha de nacimiento son obligatorios; DPI, correo, puesto, departamento e ingreso son opcionales (el DPI y el correo, si se escriben, se validan y no se repiten)",
+        ],
+    },
     "1.4.15": {
         "nuevo": [
             "Revisión automática del CV: en la evaluación, «Analizar CV y sugerir notas» lee el CV del candidato (PDF o Word) y propone la nota de cada criterio; todas se pueden cambiar a mano",

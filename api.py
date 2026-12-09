@@ -49,11 +49,11 @@ def campo(clave, etiqueta, tipo="texto", req=False, opciones=None, completo=Fals
 CAMPOS = {
     "empleados": [
         campo("nombre_completo", "Nombre completo", req=True, completo=True),
-        campo("dpi", "DPI (13 dígitos)", req=True),
-        campo("correo", "Correo de la empresa", req=True),
-        campo("puesto", "Puesto", "opcion", True, ranking.PUESTOS),
-        campo("departamento", "Departamento", "opcion", True, configuracion.DEPARTAMENTOS),
-        campo("fecha_ingreso", "Fecha de ingreso", "fecha", True),
+        campo("dpi", "DPI (13 dígitos)"),
+        campo("correo", "Correo de la empresa"),
+        campo("puesto", "Puesto", "opcion", False, ranking.PUESTOS),
+        campo("departamento", "Departamento", "opcion", False, configuracion.DEPARTAMENTOS),
+        campo("fecha_ingreso", "Fecha de ingreso", "fecha"),
         campo("fecha_cumpleanos", "Fecha de nacimiento", "fecha", True),
         campo("grupo", "Grupo de autorización de vacaciones", "opcion", False,
               configuracion.GRUPOS, completo=True),
@@ -133,7 +133,7 @@ MODULOS = {
     "etapa_entrevistas": dict(grupo="Embudo de selección", titulo="Entrevistas", tipo="etapa", etapa="entrevistas"),
     "etapa_firma": dict(grupo="Embudo de selección", titulo="Firma de documentos", tipo="etapa", etapa="firma"),
     "empleados": dict(tabla="empleados", grupo="Personal", titulo="Empleados",
-                      sub="Todos los datos del empleado son obligatorios; el DPI y el correo no se pueden repetir"),
+                      sub="Nombre y fecha de nacimiento son obligatorios; lo demás puedes ir completándolo"),
     "cumpleanos": dict(grupo="Personal", titulo="Cumpleaños", tipo="cumpleanos"),
     "amonestaciones": dict(tabla="amonestaciones", grupo="Personal", titulo="Amonestaciones",
                            sub="Cartas de amonestación y su comprobante firmado",
@@ -553,17 +553,18 @@ class Api:
 
     @staticmethod
     def _validar_empleado(datos, id_actual):
+        """Solo el nombre y la fecha de nacimiento son obligatorios; el resto se valida si se escribe."""
         nombre = datos["nombre_completo"]
         if len(nombre.split()) < 2 or not re.fullmatch(r"[^\W\d_][^\W\d_ .'\-]*(?:[ .'\-]+[^\W\d_]+)+\.?", nombre):
             raise ValueError("Escribe el nombre completo (nombre y apellido), solo con letras.")
-        datos["dpi"] = re.sub(r"\s", "", datos["dpi"] or "")
-        if not re.fullmatch(r"\d{13}", datos["dpi"]):
-            raise ValueError("El DPI debe tener exactamente 13 dígitos.")
-        datos["correo"] = (datos["correo"] or "").strip().lower()
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", datos["correo"]):
-            raise ValueError("El correo electrónico no es válido.")
         hoy = date.today()
-        if datos["fecha_ingreso"] > hoy.isoformat():
+        datos["dpi"] = re.sub(r"\s", "", datos.get("dpi") or "") or None
+        if datos["dpi"] and not re.fullmatch(r"\d{13}", datos["dpi"]):
+            raise ValueError("El DPI debe tener exactamente 13 dígitos.")
+        datos["correo"] = (datos.get("correo") or "").strip().lower() or None
+        if datos["correo"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", datos["correo"]):
+            raise ValueError("El correo electrónico no es válido.")
+        if datos.get("fecha_ingreso") and datos["fecha_ingreso"] > hoy.isoformat():
             raise ValueError("La fecha de ingreso no puede ser futura.")
         nac = date.fromisoformat(datos["fecha_cumpleanos"])
         edad = (hoy - nac).days / 365.25
@@ -572,9 +573,9 @@ class Api:
         for e in bd.listar("empleados"):
             if e["id"] == id_actual:
                 continue
-            if e.get("dpi") and e["dpi"] == datos["dpi"]:
+            if datos["dpi"] and e.get("dpi") == datos["dpi"]:
                 raise ValueError(f"Ya existe un empleado con ese DPI ({e['nombre_completo']}).")
-            if e.get("correo") and e["correo"].lower() == datos["correo"]:
+            if datos["correo"] and (e.get("correo") or "").lower() == datos["correo"]:
                 raise ValueError(f"Ese correo ya está registrado ({e['nombre_completo']}).")
 
     @seguro
