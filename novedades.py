@@ -16,6 +16,11 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.17": {
+        "nuevo": [
+            "Nueva sección «Requisiciones» (solicitudes de compra de productos a Recursos Humanos): se redactan con vista previa de la hoja, se abren en Word y guardan los documentos firmados",
+        ],
+    },
     "1.4.16": {
         "cambios": [
             "Empleados y cumpleaños: solo el nombre y la fecha de nacimiento son obligatorios; DPI, correo, puesto, departamento e ingreso son opcionales (el DPI y el correo, si se escriben, se validan y no se repiten)",

@@ -42,6 +42,7 @@ COLUMNAS = {
                    "aprobada_fecha", "cargo"],
     "memos": ["empleado_id", "fecha", "tema", "emisor", "observaciones", "archivo"],
     "memorandums": ["titulo", "fecha", "datos", "documento"],
+    "requisiciones": ["titulo", "fecha", "datos", "documento"],
     "ausencias": ["empleado_id", "tipo", "fecha", "fecha_fin", "dias", "motivo", "etapa",
                   "fecha_cierre", "archivo"],
     "embudo": ["nombre_completo", "telefono", "plaza", "etapa", "fecha", "hora", "estado",
@@ -189,6 +190,13 @@ CREATE TABLE IF NOT EXISTS memos (
     emisor TEXT,
     observaciones TEXT,
     archivo TEXT
+);
+CREATE TABLE IF NOT EXISTS requisiciones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    titulo TEXT NOT NULL,
+    fecha TEXT NOT NULL,
+    datos TEXT NOT NULL,
+    documento TEXT
 );
 CREATE TABLE IF NOT EXISTS memorandums (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

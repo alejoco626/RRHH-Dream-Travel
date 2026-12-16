@@ -347,3 +347,10 @@ tr.sep-mes td{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform
 .saldo-vac{background:var(--hover);border:1px solid var(--borde);border-radius:12px;padding:10px 12px;display:grid;gap:4px;font-size:13px}
 .aviso-vac{color:var(--aviso);font-weight:600;font-size:13px}
 .nota-cv{background:var(--hover);border-radius:10px;padding:8px 12px;margin:6px 14px;font-size:12.5px;display:grid;gap:3px}
+
+.rq-par{display:grid;grid-template-columns:3fr 2fr;gap:6px;margin-top:6px}
+.rq-tabla{width:100%;border-collapse:collapse;margin:0 0 10px;font-size:13px;table-layout:fixed}
+.rq-tabla th,.rq-tabla td{border:1px solid #000;padding:3px 6px;text-align:left;vertical-align:top;line-height:1.2;word-wrap:break-word}
+.rq-tabla th,.rq-tabla td{white-space:normal;overflow:visible;text-overflow:clip;text-transform:none;letter-spacing:0;font-size:13px;color:#000;font-weight:400;height:auto}
+.rq-tabla th{background:#e7e6e6;text-align:center;font-weight:700}.rq-tabla td.c{text-align:center}
+.rq-tabla th:nth-child(1){width:7%}.rq-tabla th:nth-child(2){width:14%}

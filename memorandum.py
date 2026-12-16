@@ -171,7 +171,7 @@ def _campo(parrafo, instruccion, **fmt):
         r._r.append(e)
 
 
-def _encabezado(doc, titulo):
+def _encabezado(doc, titulo, rotulo="POLITICA INTERNA:"):
     sec = doc.sections[0]
     sec.header_distance = Inches(0.55)
     cab = sec.header
@@ -196,7 +196,7 @@ def _encabezado(doc, titulo):
         tcpr.append(b)
     _celda_sin_bordes(logo)
     p = t.paragraphs[0]
-    _fuente(p.add_run("POLITICA INTERNA:"), True, 12)
+    _fuente(p.add_run(rotulo), True, 12)
     p2 = t.add_paragraph()
     _fuente(p2.add_run(titulo.upper()), True, 12)
     for q in (p, p2):

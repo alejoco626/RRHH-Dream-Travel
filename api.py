@@ -34,6 +34,7 @@ import ranking
 import seleccion as sel
 import respaldos
 import memorandum
+import requisicion
 import novedades
 import version
 from config_app import ARCHIVO_ERRORES
@@ -149,6 +150,8 @@ MODULOS = {
                           sub="Periodos, días gozados y pendientes de cada empleado"),
     "memorandums": dict(grupo="Personal", titulo="Memorándums", tipo="memorandums",
                         sub="Políticas internas generales: se redactan con vista previa y se guardan con las firmas"),
+    "requisiciones": dict(grupo="Personal", titulo="Requisiciones", tipo="requisiciones",
+                          sub="Solicitudes de compra de productos a Recursos Humanos: se redactan con vista previa y se guardan con lo firmado"),
     "ausencias": dict(tabla="ausencias", grupo="Personal", titulo="Ausencias",
                       sub="Faltas, permisos e incapacidades, desde que se reportan hasta su cierre",
                       acciones=[("avanzar_ausencia", "Siguiente etapa", "sec")]),
@@ -1071,6 +1074,83 @@ class Api:
         ruta = memorandum.generar(d)
         self._abrir_ruta(ruta)
         return {"mensaje": "Memorándum creado y abierto en Word.", "documento": ruta}
+
+    # ------------------------------------------------------------------ requisiciones de compra
+    @staticmethod
+    def _req_fila(f):
+        d = json.loads(f["datos"] or "{}")
+        return {"id": f["id"], "titulo": f["titulo"], "fecha": f["fecha"], "productos": len(d.get("productos") or []),
+                "prioridad": d.get("prioridad") or "Normal", "firmados": len(bd.adjuntos_de("requisiciones", f["id"]))}
+
+    def _req_lista(self):
+        return [self._req_fila(f) for f in bd.listar("requisiciones")]
+
+    @staticmethod
+    def _req_fechas(datos):
+        d = dict(datos or {})
+        if str(d.get("fecha") or "").strip():
+            try:
+                d["fecha"] = logica.parsear_fecha(d["fecha"]).isoformat()
+            except (ValueError, AttributeError):
+                raise ValueError("La fecha no es válida (usa día/mes/año).") from None
+        return d
+
+    @seguro
+    def requisicion_info(self):
+        base = copy.deepcopy(requisicion.DEFECTO)
+        try:
+            base.update({k: v for k, v in json.loads(bd.leer_config("requisicion_ultimo", "")).items()
+                         if k in ("para", "de", "departamento", "firmas")})
+        except ValueError:
+            pass
+        base["fecha"] = date.today().isoformat()
+        return {"lista": self._req_lista(), "defecto": base, "hoy": date.today().isoformat(),
+                "max_firmas": requisicion.MAX_FIRMAS, "max_productos": requisicion.MAX_PRODUCTOS,
+                "prioridades": list(requisicion.PRIORIDADES)}
+
+    @seguro
+    def requisicion_obtener(self, id_registro):
+        f = bd.obtener("requisiciones", id_registro)
+        if f is None:
+            raise ValueError("La requisición ya no existe.")
+        return {"id": f["id"], "datos": json.loads(f["datos"]), "adjuntos": self._adjuntos_de("requisiciones", f["id"])}
+
+    @seguro
+    def requisicion_guardar(self, id_registro, datos, adjuntos=None):
+        d = requisicion.validar(self._req_fechas(datos))
+        adjuntos = adjuntos or []
+        copiadas = []
+        try:
+            _copiar_adjuntos(True, adjuntos, copiadas)
+            nuevo = bd.guardar("requisiciones", {"titulo": d["asunto"], "fecha": d["fecha"],
+                                                 "datos": json.dumps(d, ensure_ascii=False)}, id_registro)
+            actuales = {a["id"] for a in adjuntos if a.get("id")}
+            for previo in bd.adjuntos_de("requisiciones", nuevo):
+                if previo["id"] not in actuales:
+                    bd.quitar_adjunto(previo["id"])
+            for a in adjuntos:
+                if not a.get("id"):
+                    bd.agregar_adjunto("requisiciones", nuevo, a["archivo"], "Requisición firmada")
+        except BaseException:
+            _deshacer_copias(copiadas)
+            raise
+        bd.guardar_config("requisicion_ultimo", json.dumps(
+            {k: d[k] for k in ("para", "de", "departamento", "firmas")}, ensure_ascii=False))
+        r = self.requisicion_obtener(nuevo)["datos"]
+        r["id"] = nuevo
+        r["lista"] = self._req_lista()
+        return r
+
+    @seguro
+    def requisicion_eliminar(self, id_registro):
+        bd.eliminar("requisiciones", id_registro)
+        return self._req_lista()
+
+    @seguro
+    def requisicion_documento(self, datos):
+        ruta = requisicion.generar(self._req_fechas(datos))
+        self._abrir_ruta(ruta)
+        return {"mensaje": "Requisición creada y abierta en Word.", "documento": ruta}
 
     # ------------------------------------------------------------------ configuración
     @seguro

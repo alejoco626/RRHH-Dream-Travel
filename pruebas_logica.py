@@ -902,6 +902,35 @@ class PruebasEmpleadosYCv(unittest.TestCase):
             self.assertFalse(a.cv_analizar(cid, os.path.join(t, "x.txt"))["ok"])
 
 
+class PruebasRequisiciones(unittest.TestCase):
+    def test_validar_y_generar(self):
+        import requisicion
+        base = {"asunto": "Headsets", "fecha": "2026-12-16", "productos": [{"cantidad": "9", "descripcion": "Headset", "referencia": "", "precio": ""}]}
+        self.assertEqual(requisicion.validar(base)["prioridad"], "Normal")
+        for malo, texto in (({"asunto": ""}, "qué se solicita"), ({"productos": []}, "al menos un producto"),
+                            ({"productos": [{"cantidad": "", "descripcion": "X"}]}, "cantidad"),
+                            ({"productos": [{"cantidad": "1", "descripcion": ""}]}, "descripción")):
+            with self.assertRaises(ValueError) as e:
+                requisicion.validar(dict(base, **malo))
+            self.assertIn(texto, str(e.exception))
+        with tempfile.TemporaryDirectory() as t:
+            ruta = requisicion.generar(dict(base, firmas=[{"nombre": "Ana", "cargo": "Solicitante"}]), os.path.join(t, "r.docx"))
+            import docx
+            tex = "\n".join(p.text for p in docx.Document(ruta).paragraphs)
+            self.assertIn("PRODUCTOS SOLICITADOS", tex)
+
+    def test_guardar_por_api(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = PruebasApi._api(self, t)
+            d = {"asunto": "Pilas AA", "fecha": "16/12/2026", "productos": [{"cantidad": "1 paquete de 36", "descripcion": "Pilas alcalinas AA"}]}
+            r = a.requisicion_guardar(None, d)
+            self.assertTrue(r["ok"], r)
+            self.assertEqual(len(r["datos"]["lista"]), 1)
+            self.assertEqual(a.requisicion_obtener(r["datos"]["id"])["datos"]["datos"]["asunto"], "Pilas AA")
+            self.assertFalse(a.requisicion_guardar(None, dict(d, fecha="31/02/2026"))["ok"])
+            self.assertEqual(a.requisicion_eliminar(r["datos"]["id"])["datos"], [])
+
+
 class PruebasMemorandums(unittest.TestCase):
     _api = PruebasApi._api
     """Memorándums generales: documento Word, guardado, varios documentos firmados y últimos valores."""

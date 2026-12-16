@@ -44,18 +44,18 @@ function memoUnidades(d) {
   return u;
 }
 
-function memoEncabezado(titulo, hoja, total) {
+function memoEncabezado(titulo, hoja, total, rotulo = "POLITICA INTERNA:") {
   return h("div", { class: "mp-enc" },
-    h("div", { class: "mp-enc-t" }, h("b", {}, "POLITICA INTERNA:"), h("br"), h("b", {}, (titulo || "").toUpperCase())),
+    h("div", { class: "mp-enc-t" }, h("b", {}, rotulo), h("br"), h("b", {}, (titulo || "").toUpperCase())),
     h("div", { class: "mp-enc-h" }, "HOJA " + hoja + " DE " + total),
     h("img", { class: "mp-enc-l", src: "logo_memorandum.png", alt: "" }));
 }
 
 // Reparte las unidades en hojas midiendo su altura real.
-function memoPaginar(d) {
+function memoPaginar(d, armar = memoUnidades, rotulo = "POLITICA INTERNA:") {
   const medidor = h("div", { class: "mp-medidor", style: { width: (MEMO_HOJA.ancho - 2 * MEMO_HOJA.lado) + "px" } });
   document.body.append(medidor);
-  const unidades = memoUnidades(d);
+  const unidades = armar(d);
   const util = MEMO_HOJA.alto - MEMO_HOJA.arriba - MEMO_HOJA.abajo;
   const hojas = [[]]; let usado = 0;
   unidades.forEach((u) => {
@@ -65,7 +65,7 @@ function memoPaginar(d) {
     hojas[hojas.length - 1].push(...u); usado += alto;
   });
   medidor.remove();
-  return hojas.map((contenido, i) => h("div", { class: "mp-hoja" }, h("div", { class: "mp-marco" }), memoEncabezado(d.titulo, i + 1, hojas.length), h("div", { class: "mp-cuerpo" }, contenido)));
+  return hojas.map((contenido, i) => h("div", { class: "mp-hoja" }, h("div", { class: "mp-marco" }), memoEncabezado(d.titulo || d.asunto, i + 1, hojas.length, rotulo), h("div", { class: "mp-cuerpo" }, contenido)));
 }
 
 async function paginaMemorandums(m, ctx) {
