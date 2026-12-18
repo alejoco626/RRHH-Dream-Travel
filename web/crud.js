@@ -35,6 +35,7 @@ function crearForm(mod, ctx, idActual = () => null) {
     else if (c.tipo === "empleado") { ent = h("select", {}); rellenarEmpleados(ent); }
     else if (c.tipo === "opcion") { ent = h("select", {}); rellenarSelect(ent, opcionesDe(c)); }
     else if (c.tipo === "fecha") { ent = h("input", {}); mascaraFecha(ent); }
+    else if (c.tipo === "diames") { ent = h("input", {}); mascaraDiaMes(ent); }
     else if (c.tipo === "archivo") {
       archivos[c.clave] = { actual: "", origen: null, nombre: "" };
       const etiqueta = h("span", { class: "n" }, "Sin archivo");

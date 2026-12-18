@@ -719,7 +719,7 @@ class PruebasApi(unittest.TestCase):
         PruebasApi._n_emp += 1
         v = a.nuevo("empleados")["datos"]["valores"]
         v.update(nombre_completo=nombre if " " in nombre else nombre + " López", puesto="Reclutador",
-                 departamento="Ventas", fecha_ingreso="01/03/2023", fecha_cumpleanos="15/05/1995",
+                 departamento="Ventas", fecha_ingreso="01/03/2023", fecha_cumpleanos="15/05",
                  dpi=f"{PruebasApi._n_emp:013d}", correo=f"persona{PruebasApi._n_emp}@dreamandtravel.com")
         if grupo:
             v["grupo"] = grupo
@@ -733,7 +733,7 @@ class PruebasApi(unittest.TestCase):
             self.assertFalse(r["ok"])
             self.assertIn("Nombre completo", r["error"])
             v.update(nombre_completo="Ana López", puesto="X", departamento="Y", fecha_ingreso="31/02/2020",
-                     fecha_cumpleanos="15/05/1995", dpi="1234567890123", correo="a@b.com")
+                     fecha_cumpleanos="15/05", dpi="1234567890123", correo="a@b.com")
             self.assertIn("Fecha no válida", a.guardar("empleados", None, v)["error"])
             self.assertFalse(a.obtener("empleados", 99)["ok"])
 
@@ -810,7 +810,7 @@ class PruebasVacacionesPeriodos(unittest.TestCase):
             a = self._api(t)
             emp = a.guardar("empleados", None, dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Ana López",
                                                     puesto="Reclutador", departamento="Ventas", fecha_ingreso="01/03/2024",
-                                                    fecha_cumpleanos="15/05/1995", dpi="1234567890123",
+                                                    fecha_cumpleanos="15/05", dpi="1234567890123",
                                                     correo="ana@dreamandtravel.com"))["datos"]["id"]
             # antes del ingreso
             self.assertFalse(self._solicitud(a, emp, "01/02/2024", "02/02/2024", "2")["ok"])
@@ -852,7 +852,7 @@ class PruebasEmpleadosYCv(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             a = PruebasApi._api(self, t)
             base = dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Ana López", puesto="X",
-                        departamento="Y", fecha_ingreso="01/03/2023", fecha_cumpleanos="15/05/1995",
+                        departamento="Y", fecha_ingreso="01/03/2023", fecha_cumpleanos="15/05",
                         dpi="1234 56789 0123", correo="Ana@Dreamandtravel.com")
             r = a.guardar("empleados", None, base)
             self.assertTrue(r["ok"], r)
@@ -862,13 +862,13 @@ class PruebasEmpleadosYCv(unittest.TestCase):
             self.assertIn("correo", a.guardar("empleados", None, dict(base, dpi="9999999999999"))["error"])
             self.assertIn("13", a.guardar("empleados", None, dict(base, dpi="123", correo="o@x.com"))["error"])
             self.assertIn("nombre completo", a.guardar("empleados", None, dict(base, nombre_completo="Ana", dpi="9999999999999", correo="o@x.com"))["error"])
-            self.assertIn("16 años", a.guardar("empleados", None, dict(base, fecha_cumpleanos="15/05/2020", dpi="9999999999999", correo="o@x.com"))["error"])
+            self.assertIn("Día y mes", a.guardar("empleados", None, dict(base, fecha_cumpleanos="31/02", dpi="9999999999999", correo="o@x.com"))["error"])
             self.assertTrue(a.guardar("empleados", fila["id"], dict(base, puesto="Z"))["ok"])  # editarse a sí mismo
 
     def test_empleado_solo_con_nombre_y_nacimiento(self):
         with tempfile.TemporaryDirectory() as t:
             a = PruebasApi._api(self, t)
-            v = dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Luis Gómez", fecha_cumpleanos="03/08/1990")
+            v = dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Luis Gómez", fecha_cumpleanos="03/08")
             self.assertTrue(a.guardar("empleados", None, v)["ok"])
             v2 = dict(v, nombre_completo="Rosa Pérez")
             self.assertTrue(a.guardar("empleados", None, v2)["ok"])  # sin DPI ni correo no chocan
@@ -929,6 +929,26 @@ class PruebasRequisiciones(unittest.TestCase):
             self.assertEqual(a.requisicion_obtener(r["datos"]["id"])["datos"]["datos"]["asunto"], "Pilas AA")
             self.assertFalse(a.requisicion_guardar(None, dict(d, fecha="31/02/2026"))["ok"])
             self.assertEqual(a.requisicion_eliminar(r["datos"]["id"])["datos"], [])
+
+
+class PruebasCumpleDiaMes(unittest.TestCase):
+    def test_dia_y_mes(self):
+        self.assertEqual(logica.parsear_diames("5/3"), (5, 3))
+        self.assertEqual(logica.a_iso_diames("29/02"), "0004-02-29")
+        self.assertIsNone(logica.parsear_diames("31/04"))
+        self.assertEqual(logica.formatear_diames("0004-05-15"), "15/05")
+        i = logica.cumple_info("0004-12-05", date(2026, 12, 3))
+        self.assertEqual((i["dias"], i["anios"]), (2, None))
+
+    def test_conserva_el_anio_si_no_cambia(self):
+        with tempfile.TemporaryDirectory() as t:
+            a = PruebasApi._api(self, t)
+            v = dict(a.nuevo("empleados")["datos"]["valores"], nombre_completo="Eva Ruiz", fecha_cumpleanos="03/08")
+            eid = bd.guardar("empleados", {"nombre_completo": "Eva Ruiz", "puesto": "", "departamento": "", "fecha_cumpleanos": "1990-08-03"})
+            self.assertTrue(a.guardar("empleados", eid, v)["ok"])
+            self.assertEqual(bd.obtener("empleados", eid)["fecha_cumpleanos"], "1990-08-03")
+            self.assertTrue(a.guardar("empleados", eid, dict(v, fecha_cumpleanos="04/08"))["ok"])
+            self.assertEqual(bd.obtener("empleados", eid)["fecha_cumpleanos"], "0004-08-04")
 
 
 class PruebasMemorandums(unittest.TestCase):

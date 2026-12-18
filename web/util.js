@@ -93,6 +93,14 @@ function mascaraFecha(inp) {
     inp.value = s;
   });
 }
+function mascaraDiaMes(inp) {
+  inp.placeholder = "dd/mm"; inp.inputMode = "numeric"; inp.maxLength = 5;
+  inp.addEventListener("input", (e) => {
+    if (e.inputType && e.inputType.startsWith("delete")) return;
+    const d = inp.value.replace(/\D/g, "").slice(0, 4);
+    inp.value = d.length > 2 ? d.slice(0, 2) + "/" + d.slice(2) : d;
+  });
+}
 function debounce(f, ms = 220) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; }
 function enterSiguiente(contenedor, final) {
   contenedor.addEventListener("keydown", (e) => {

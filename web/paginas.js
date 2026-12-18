@@ -221,15 +221,15 @@ async function paginaCumpleanos(m, ctx) {
     const coincide = (x) => !q || x.nombre.toLowerCase().includes(q);
     if (est.filtro === "sin") {
       const filas = r.sin_fecha.filter(coincide);
-      total.textContent = `${filas.length} sin fecha de nacimiento`;
+      total.textContent = `${filas.length} sin fecha de cumpleaños`;
       cuerpo.replaceChildren(filas.length ? h("table", { class: "compacta" }, h("thead", {}, h("tr", {}, ["Persona", "Puesto", "Departamento", ""].map((c) => h("th", {}, c)))),
         h("tbody", {}, filas.map((x) => h("tr", { class: "fila-nueva" }, h("td", {}, h("b", {}, x.nombre)), h("td", {}, x.puesto), h("td", {}, x.departamento),
-          h("td", {}, h("button", { class: "btn sec peq", onclick: () => ctx.ir("empleados", { id: x.id }) }, "Agregar fecha")))))) : sinFilas("Todo el personal tiene su fecha de nacimiento."));
+          h("td", {}, h("button", { class: "btn sec peq", onclick: () => ctx.ir("empleados", { id: x.id }) }, "Agregar fecha")))))) : sinFilas("Todo el personal tiene su fecha de cumpleaños."));
       return;
     }
     let filas = r.personas.filter(coincide).filter((p) => est.filtro === "" || (est.filtro === "hoy" ? p.dias === 0 : est.filtro === "semana" ? p.dias <= 7 : p.proximo.slice(0, 7) === r.hoy.slice(0, 7)));
     total.textContent = `${filas.length} de ${r.personas.length} personas`;
-    if (!r.personas.length) { cuerpo.replaceChildren(h("div", { class: "vacio" }, h("p", {}, "Aún no hay fechas de nacimiento."), h("p", { class: "tenue" }, "Agrégalas en Empleados (campo «Fecha de nacimiento») y aquí aparecerán con sus avisos."), h("button", { class: "btn pri", onclick: () => ctx.ir("empleados") }, "Ir a Empleados"))); return; }
+    if (!r.personas.length) { cuerpo.replaceChildren(h("div", { class: "vacio" }, h("p", {}, "Aún no hay fechas de cumpleaños."), h("p", { class: "tenue" }, "Agrégalas en Empleados (campo «Fecha de nacimiento») y aquí aparecerán con sus avisos."), h("button", { class: "btn pri", onclick: () => ctx.ir("empleados") }, "Ir a Empleados"))); return; }
     if (!filas.length) { cuerpo.replaceChildren(sinFilas("Nadie coincide con el filtro.")); return; }
     if (est.porMes) filas = filas.slice().sort((a, b) => a.mes - b.mes || a.dia - b.dia || a.nombre.localeCompare(b.nombre));
     const tr = (p) => h("tr", { class: "fila-nueva" + (p.dias === 0 ? " cumple-hoy" : "") }, h("td", {}, h("b", {}, p.nombre), h("small", { class: "sub-nombre" }, [p.puesto, p.departamento].filter(Boolean).join(" · "))),

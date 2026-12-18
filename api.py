@@ -55,7 +55,7 @@ CAMPOS = {
         campo("puesto", "Puesto", "opcion", False, ranking.PUESTOS),
         campo("departamento", "Departamento", "opcion", False, configuracion.DEPARTAMENTOS),
         campo("fecha_ingreso", "Fecha de ingreso", "fecha"),
-        campo("fecha_cumpleanos", "Fecha de nacimiento", "fecha", True),
+        campo("fecha_cumpleanos", "Cumpleaños (día y mes)", "diames", True),
         campo("grupo", "Grupo de autorización de vacaciones", "opcion", False,
               configuracion.GRUPOS, completo=True),
     ],
@@ -134,7 +134,7 @@ MODULOS = {
     "etapa_entrevistas": dict(grupo="Embudo de selección", titulo="Entrevistas", tipo="etapa", etapa="entrevistas"),
     "etapa_firma": dict(grupo="Embudo de selección", titulo="Firma de documentos", tipo="etapa", etapa="firma"),
     "empleados": dict(tabla="empleados", grupo="Personal", titulo="Empleados",
-                      sub="Nombre y fecha de nacimiento son obligatorios; lo demás puedes ir completándolo"),
+                      sub="Nombre y cumpleaños (día y mes) son obligatorios; lo demás puedes ir completándolo"),
     "cumpleanos": dict(grupo="Personal", titulo="Cumpleaños", tipo="cumpleanos"),
     "amonestaciones": dict(tabla="amonestaciones", grupo="Personal", titulo="Amonestaciones",
                            sub="Cartas de amonestación y su comprobante firmado",
@@ -180,6 +180,8 @@ RENOMBRES = {
 def _mostrar(clave, valor):
     if valor is None:
         return ""
+    if clave == "fecha_cumpleanos":
+        return logica.formatear_diames(valor)
     if clave.startswith("fecha"):
         return logica.formatear(valor)
     if clave == "dias":
@@ -444,6 +446,8 @@ class Api:
                 valores[k] = "" if v is None else str(v)
             elif t == "fecha":
                 valores[k] = logica.formatear(v) if v else ""
+            elif t == "diames":
+                valores[k] = logica.formatear_diames(v) if v else ""
             elif t == "hora":
                 valores[k] = logica.formatear_hora(v) if v else ""
             elif k == "dias":
@@ -508,6 +512,10 @@ class Api:
                 v = logica.a_iso(v)
                 if not v:
                     raise ValueError(f"Fecha no válida en: {c['etiqueta']}. Usa dd/mm/aaaa.")
+            elif t == "diames" and v:
+                v = logica.a_iso_diames(v)
+                if not v:
+                    raise ValueError(f"Día y mes no válidos en: {c['etiqueta']}. Usa dd/mm (por ejemplo 15/05).")
             elif t == "hora" and v:
                 v = logica.parsear_hora(v)
                 if not v:
@@ -556,7 +564,7 @@ class Api:
 
     @staticmethod
     def _validar_empleado(datos, id_actual):
-        """Solo el nombre y la fecha de nacimiento son obligatorios; el resto se valida si se escribe."""
+        """Solo el nombre y el cumpleaños son obligatorios; el resto se valida si se escribe."""
         nombre = datos["nombre_completo"]
         if len(nombre.split()) < 2 or not re.fullmatch(r"[^\W\d_][^\W\d_ .'\-]*(?:[ .'\-]+[^\W\d_]+)+\.?", nombre):
             raise ValueError("Escribe el nombre completo (nombre y apellido), solo con letras.")
@@ -571,10 +579,11 @@ class Api:
             raise ValueError("El correo electrónico no es válido.")
         if datos.get("fecha_ingreso") and datos["fecha_ingreso"] > hoy.isoformat():
             raise ValueError("La fecha de ingreso no puede ser futura.")
-        nac = date.fromisoformat(datos["fecha_cumpleanos"])
-        edad = (hoy - nac).days / 365.25
-        if edad < 16 or edad > 100:
-            raise ValueError("La fecha de nacimiento no es válida (la persona debe tener al menos 16 años).")
+        previo = bd.obtener("empleados", id_actual) if id_actual else None
+        if previo and previo.get("fecha_cumpleanos"):  # si no cambió el día y mes, se conserva el año que ya tenía
+            antes, nuevo = logica.parsear_fecha(previo["fecha_cumpleanos"]), logica.parsear_fecha(datos["fecha_cumpleanos"])
+            if antes and nuevo and (antes.day, antes.month) == (nuevo.day, nuevo.month):
+                datos["fecha_cumpleanos"] = antes.isoformat()
         for e in bd.listar("empleados"):
             if e["id"] == id_actual:
                 continue

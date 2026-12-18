@@ -30,6 +30,33 @@ def formatear(iso):
     return d.strftime("%d/%m/%Y") if d else (iso or "")
 
 
+ANIO_SIN_DATO = 4  # los cumpleaños que solo traen día y mes se guardan con el año 0004 (bisiesto: admite el 29/02)
+
+
+def parsear_diames(texto):
+    """«15/05» (o una fecha completa) → (día, mes), o None si no es válido."""
+    texto = ("" if texto is None else str(texto)).strip()
+    m = re.fullmatch(r"(\d{1,2})\s*[/\-.]\s*(\d{1,2})", texto)
+    if m:
+        try:
+            d = date(2000, int(m.group(2)), int(m.group(1)))  # 2000 es bisiesto: acepta el 29/02
+        except ValueError:
+            return None
+        return d.day, d.month
+    d = parsear_fecha(texto)
+    return (d.day, d.month) if d else None
+
+
+def a_iso_diames(texto):
+    r = parsear_diames(texto)
+    return date(ANIO_SIN_DATO, r[1], r[0]).isoformat() if r else None
+
+
+def formatear_diames(iso):
+    d = parsear_fecha(iso)
+    return d.strftime("%d/%m") if d else (iso or "")
+
+
 def peso_dia(dia):
     semana = dia.weekday()
     return 1.0 if semana <= 4 else 0.5 if semana == 5 else 0.0

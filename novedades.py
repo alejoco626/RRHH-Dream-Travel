@@ -16,6 +16,11 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.18": {
+        "cambios": [
+            "Empleados: ya no se pide la fecha de nacimiento, solo el cumpleaños (día y mes). Los años ya guardados se conservan",
+        ],
+    },
     "1.4.17": {
         "nuevo": [
             "Nueva sección «Requisiciones» (solicitudes de compra de productos a Recursos Humanos): se redactan con vista previa de la hoja, se abren en Word y guardan los documentos firmados",
