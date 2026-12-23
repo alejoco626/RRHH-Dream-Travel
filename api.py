@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import sqlite3
 import queue
 import subprocess
@@ -1974,10 +1975,36 @@ class Api:
     @seguro
     def datos_elegir(self):
         """Elige el archivo y cuenta qué traería (sin cambiar nada)."""
-        ruta = self._dialogo("abrir", tipos=("Datos (*.json)",))
+        ruta = self._dialogo("abrir", tipos=("Datos o libro de Excel (*.json;*.xlsx)", "Datos (*.json)", "Libro de Excel (*.xlsx)"))
         if not ruta:
             return None
-        return {"ruta": ruta, **datos_json.importar(ruta, actualizar=True, simular=True)}
+        extra = {}
+        if str(ruta).lower().endswith((".xlsx", ".xlsm")):
+            # libro de Excel: se convierte a un JSON temporal con las mismas reglas del conversor
+            import convertir_libro
+            carpeta = tempfile.mkdtemp(prefix="rrhh_libro_")
+            salida = os.path.join(carpeta, "datos.json")
+            try:
+                datos, informe = convertir_libro.convertir(ruta, salida, os.path.join(carpeta, "informe.md"))
+            except Exception as e:
+                shutil.rmtree(carpeta, ignore_errors=True)
+                raise ValueError(f"No pude leer el libro de Excel ({e}). Revisa que tenga la hoja «Candidatos».")
+            ruta = salida
+            extra = {"libro": True, "conflictos": len(informe["conflictos"]), "revisar": informe["revisar"][:12],
+                     "n_revisar": len(informe["revisar"])}
+        return {"ruta": ruta, **extra, **datos_json.importar(ruta, actualizar=True, simular=True)}
+
+    @seguro
+    def datos_descartar(self, ruta):
+        """Borra el JSON temporal creado a partir de un libro (si se cancela la carga)."""
+        self._borrar_temporal(ruta)
+        return True
+
+    @staticmethod
+    def _borrar_temporal(ruta):
+        carpeta = os.path.dirname(str(ruta))
+        if os.path.basename(carpeta).startswith("rrhh_libro_"):
+            shutil.rmtree(carpeta, ignore_errors=True)
 
     @seguro
     def datos_aplicar(self, ruta, actualizar=False):
@@ -1985,7 +2012,9 @@ class Api:
         txt = f"Se agregaron {r['candidatos']} candidatos, {r['programacion']} actividades y {r['historial']} entradas de historial"
         if actualizar:
             txt += f"; se actualizaron {r['actualizados']} que ya estaban"
-        return {"mensaje": txt + ".", "verificacion": datos_json.verificar(ruta),
+        ver = datos_json.verificar(ruta)
+        self._borrar_temporal(ruta)
+        return {"mensaje": txt + ".", "verificacion": ver,
                 "version": version.VERSION, "carpeta": bd.CARPETA_DATOS, **r}
 
     @seguro

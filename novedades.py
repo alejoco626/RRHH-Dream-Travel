@@ -16,6 +16,14 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.19": {
+        "nuevo": [
+            "Candidatos: «Cargar datos (JSON o Excel)» ahora también lee libros de Excel (.xlsx) con la planilla de candidatos; muestra un resumen y qué revisar antes de guardar",
+        ],
+        "correcciones": [
+            "Al agregar un departamento, plaza, puesto o fuente en Configuración, ahora aparece de inmediato en toda la app, sin cerrarla ni reiniciarla",
+        ],
+    },
     "1.4.18": {
         "cambios": [
             "Empleados: ya no se pide la fecha de nacimiento, solo el cumpleaños (día y mes). Los años ya guardados se conservan",

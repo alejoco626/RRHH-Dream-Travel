@@ -80,7 +80,7 @@ async function paginaCandidatos(m, ctx) {
   const total = h("div", { class: "total" });
   const pagina = h("div", { class: "pagina" },
     cabecera(m.titulo, "Una fila por persona real; lo anterior de quien se repite queda en su historial",
-      h("button", { class: "btn fan", onclick: cargarJson }, "Cargar datos (JSON)"),
+      h("button", { class: "btn fan", onclick: cargarJson }, "Cargar datos (JSON o Excel)"),
       h("button", { class: "btn fan", onclick: exportarJson }, "Exportar datos"),
       h("button", { class: "btn pri", onclick: () => editar(null) }, "+ Nuevo candidato")),
     franja,
@@ -89,12 +89,20 @@ async function paginaCandidatos(m, ctx) {
   async function cargarJson() {
     const e = await intentar(() => llamar("datos_elegir")); if (!e) return;
     let modo = "agregar";
+    if (e.libro) {
+      const ok = await modal("Libro de Excel leído", h("div", {}, h("p", {}, `Se leyó el libro: ${e.candidatos + (e.cambian || 0)} candidatos (${e.candidatos} nuevos) y ${e.programacion} actividades nuevas.`),
+        e.conflictos ? h("p", {}, `${e.conflictos} candidatos tenían notas distintas entre hojas; se usó la ficha escrita a mano.`) : null,
+        e.n_revisar ? h("div", {}, h("p", {}, `Para revisar a mano (${e.n_revisar}):`), h("ul", {}, e.revisar.map((x) => h("li", {}, x))), e.n_revisar > e.revisar.length ? h("p", { class: "tenue" }, "…y más.") : null) : null,
+        h("p", { class: "tenue" }, "Nada se guarda todavía. Se crea un respaldo antes de cargar.")),
+        [{ texto: "Cancelar", valor: false }, { texto: "Continuar", tipo: "pri", valor: true }]);
+      if (!ok) { await intentar(() => llamar("datos_descartar", e.ruta)); return; }
+    }
     if (e.cambian) {
       modo = await modal("Cargar datos", h("div", {}, h("p", {}, `El archivo trae ${e.candidatos} candidatos nuevos y ${e.programacion} actividades nuevas.`),
         h("p", {}, `Además, ${e.cambian} candidatos que ya están en la app tienen datos distintos (estado, observaciones, evaluación…).`),
         h("p", { class: "tenue" }, "Si actualizas, lo del archivo reemplaza lo que ya estaba en esos campos. Se crea un respaldo antes.")),
         [{ texto: "Cancelar", valor: false }, { texto: "Solo agregar nuevos", valor: "agregar" }, { texto: "Agregar y actualizar", tipo: "pri", valor: "actualizar" }]);
-      if (!modo) return;
+      if (!modo) { if (e.libro) await intentar(() => llamar("datos_descartar", e.ruta)); return; }
     }
     const r = await intentar(() => llamar("datos_aplicar", e.ruta, modo === "actualizar")); if (!r) return;
     const v = r.verificacion;

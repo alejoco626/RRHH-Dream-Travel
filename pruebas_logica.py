@@ -1603,6 +1603,40 @@ class PruebasEtapas(unittest.TestCase):
         self.a.candidato_estado(self.id, "Entrevista", "", "11/12/2026", "16:00")
         self.assertEqual(bd.contar_reagendas().get(self.id, (0, 0))[1], 1)
 
+    def test_cargar_libro_de_excel(self):
+        import openpyxl
+        carpeta = os.path.dirname(bd.RUTA_DB)
+        libro = os.path.join(carpeta, "libro_prueba.xlsx")
+        wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Candidatos"
+        for i, t in enumerate(["Candidato", "Puesto", "Fecha de aplicación", "Teléfono WhatsApp", "Asistencia", "Correo", "Estado"], 1):
+            ws.cell(4, i, t)
+        for i, v in enumerate(["Ana Prueba Libro", "Asistente al viajero", "01/12/2026", "55512345", "Confirmada", "ana.libro@x.com", "En evaluación"], 1):
+            ws.cell(5, i, v)
+        wb.save(libro)
+        self.a._dialogos = lambda tipo, **kw: libro
+        e = self.a.datos_elegir()
+        self.assertTrue(e["ok"], e)
+        d = e["datos"]
+        self.assertTrue(d["libro"])
+        self.assertEqual(d["candidatos"], 1)
+        self.assertTrue(os.path.exists(d["ruta"]))
+        r = self.a.datos_aplicar(d["ruta"], False)
+        self.assertTrue(r["ok"], r)
+        self.assertFalse(os.path.exists(d["ruta"]))  # el JSON temporal se borra
+        self.assertTrue(any(c["nombre"] == "Ana Prueba Libro" for c in bd.listar("candidatos")))
+        os.remove(libro)
+
+    def test_libro_invalido_da_error_claro(self):
+        carpeta = os.path.dirname(bd.RUTA_DB)
+        malo = os.path.join(carpeta, "malo.xlsx")
+        import openpyxl
+        openpyxl.Workbook().save(malo)
+        self.a._dialogos = lambda tipo, **kw: malo
+        e = self.a.datos_elegir()
+        self.assertFalse(e["ok"])
+        self.assertIn("libro de Excel", e["error"])
+        os.remove(malo)
+
     def test_descartar_siempre_se_puede(self):
         self.assertTrue(self.a.candidato_estado(self.id, "Descartado", "Declinó")["ok"])
         self.assertEqual(self.estado(), "Descartado")

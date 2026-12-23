@@ -98,6 +98,16 @@ async function paginaRespaldos(ctx) {
 }
 
 /* ======= Configuración ======= */
+// Al guardar la configuración, las demás páginas se reconstruyen la próxima vez que se abran,
+// para que listas nuevas (departamentos, puestos, fuentes…) aparezcan de inmediato.
+async function llamarCfg(...args) {
+  const r = await llamar(...args);
+  if (typeof cfgSel !== "undefined") cfgSel = null;
+  const actual = ctx.paginas[ctx.actual];
+  ctx.paginas = {}; if (actual) ctx.paginas[ctx.actual] = actual;
+  ctx.listas = await llamar("listas");
+  return r;
+}
 async function paginaConfiguracion(ctx) {
   let cfg = null; const renombres = [];
   const cont = h("div", { class: "cfg" });
@@ -117,7 +127,7 @@ async function paginaConfiguracion(ctx) {
     const lim = items.map((i) => ({ ...i, nombre: i.nombre.trim() })).filter((i) => i.nombre);
     const estado = { ...cfg, [clave]: lim.map((i) => i.nombre) };
     const ren = lim.filter((i) => i.orig && i.orig !== i.nombre).map((i) => ({ lista: clave, viejo: i.orig, nuevo: i.nombre }));
-    const r = await intentar(() => llamar("config_guardar", estado, ren)); if (r) { cfg = r; toast("Configuración guardada."); ctx.listas = await llamar("listas"); ctx.refrescarListas(); }
+    const r = await intentar(() => llamarCfg("config_guardar", estado, ren)); if (r) { cfg = r; toast("Configuración guardada."); ctx.listas = await llamar("listas"); ctx.refrescarListas(); }
   }
   function editorGrupos() {
     const caja = h("div"); const filas = Object.entries(cfg.grupos).map(([g, a]) => ({ orig: g, nombre: g, autor: a.join(", ") }));
@@ -126,20 +136,20 @@ async function paginaConfiguracion(ctx) {
     return tarjeta("Grupos de autorización de vacaciones", h("div", {}, caja, h("div", { style: { display: "flex", gap: "8px" } }, h("button", { class: "btn sec", onclick: () => { filas.push({ orig: null, nombre: "", autor: "" }); pinta(); } }, "+ Grupo"), h("button", { class: "btn pri", onclick: async () => {
       const grupos = {}; filas.filter((f) => f.nombre.trim()).forEach((f) => { grupos[f.nombre.trim()] = f.autor.split(",").map((x) => x.trim()).filter(Boolean); });
       const ren = filas.filter((f) => f.orig && f.orig !== f.nombre.trim() && f.nombre.trim()).map((f) => ({ lista: "grupos", viejo: f.orig, nuevo: f.nombre.trim() }));
-      const r = await intentar(() => llamar("config_guardar", { ...cfg, grupos }, ren)); if (r) { cfg = r; toast("Grupos guardados."); ctx.listas = await llamar("listas"); } } }, "Guardar"))), { color: "c3", nota: "Quién autoriza las vacaciones de cada grupo." });
+      const r = await intentar(() => llamarCfg("config_guardar", { ...cfg, grupos }, ren)); if (r) { cfg = r; toast("Grupos guardados."); ctx.listas = await llamar("listas"); } } }, "Guardar"))), { color: "c3", nota: "Quién autoriza las vacaciones de cada grupo." });
   }
   function editorDatos() {
     const c = { empresa: h("input", { value: cfg.empresa }), area: h("input", { value: cfg.area }), ciudad: h("input", { value: cfg.ciudad }), dias: h("input", { value: cfg.dias_cumpleanos, inputMode: "numeric" }), dvac: h("input", { value: cfg.dias_vacaciones, inputMode: "numeric" }), avisos: h("input", { value: (cfg.avisos_cumpleanos || [3, 2, 1]).join(", ") }), escala: h("textarea", { value: cfg.escala }) };
     const campo = (t, x) => h("label", { class: "campo", style: { display: "block", marginBottom: "10px" } }, t, h("span", { class: "x" }, x));
     return tarjeta("Documentos y avisos", h("div", {}, campo("Nombre de la empresa (encabezado)", c.empresa), campo("Área o departamento (encabezado)", c.area), campo("Ciudad que aparece en la fecha de los documentos", c.ciudad), campo("Mostrar cumpleaños próximos en el Resumen (días hacia adelante)", c.dias), campo("Días de vacaciones que otorga cada periodo (por año de trabajo)", c.dvac), campo("Avisar cumpleaños con estos días de anticipación (separados por comas)", c.avisos), campo("Escala de calificación de la ficha (texto de ayuda)", c.escala),
-      h("button", { class: "btn pri", onclick: async () => { const r = await intentar(() => llamar("config_guardar", { ...cfg, empresa: c.empresa.value, area: c.area.value, ciudad: c.ciudad.value, dias_cumpleanos: c.dias.value, dias_vacaciones: c.dvac.value, avisos_cumpleanos: c.avisos.value, escala: c.escala.value }, [])); if (r) { cfg = r; toast("Datos guardados."); } } }, "Guardar cambios")), { color: "c2", nota: "Aparecen en el encabezado de los documentos y en el Resumen." });
+      h("button", { class: "btn pri", onclick: async () => { const r = await intentar(() => llamarCfg("config_guardar", { ...cfg, empresa: c.empresa.value, area: c.area.value, ciudad: c.ciudad.value, dias_cumpleanos: c.dias.value, dias_vacaciones: c.dvac.value, avisos_cumpleanos: c.avisos.value, escala: c.escala.value }, [])); if (r) { cfg = r; toast("Datos guardados."); } } }, "Guardar cambios")), { color: "c2", nota: "Aparecen en el encabezado de los documentos y en el Resumen." });
   }
   function editorContratos() {
     const ETQ = { rep_nombre: "Representante legal: nombre completo (en mayúsculas)", rep_edad_letras: "Representante legal: edad en letras (por ejemplo: treinta y seis)", rep_estado_civil: "Representante legal: estado civil (soltera, casado…)", rep_nacionalidad: "Representante legal: nacionalidad (guatemalteca…)", rep_sexo: "Representante legal: sexo (femenino o masculino)", rep_profesion: "Representante legal: profesión u oficio", rep_dpi: "Representante legal: DPI (13 dígitos)", rep_cargo: "Cargo con que actúa", rep_acreditacion: "Cómo acredita su calidad (acta de nombramiento y registro mercantil, tal como va en el contrato)", direccion_empresa: "Dirección de la empresa para notificaciones" };
     const datos = cfg.contrato || {};
     const campos = Object.keys(ETQ).map((k) => [k, k === "rep_acreditacion" ? h("textarea", { value: datos[k] || "", rows: 4 }) : h("input", { value: datos[k] || "" })]);
     return tarjeta("Datos para contratos", h("div", {}, ...campos.map(([k, x]) => h("label", { class: "campo", style: { display: "block", marginBottom: "10px" } }, ETQ[k], h("span", { class: "x" }, x))),
-      h("button", { class: "btn pri", onclick: async () => { const contrato = {}; campos.forEach(([k, x]) => { contrato[k] = x.value; }); const r = await intentar(() => llamar("config_guardar", { ...cfg, contrato }, [])); if (r) { cfg = r; toast("Datos para contratos guardados."); } } }, "Guardar cambios")), { color: "c3", nota: "Se guardan solo en este equipo y se usan al crear contratos (Documentos → Contratos)." });
+      h("button", { class: "btn pri", onclick: async () => { const contrato = {}; campos.forEach(([k, x]) => { contrato[k] = x.value; }); const r = await intentar(() => llamarCfg("config_guardar", { ...cfg, contrato }, [])); if (r) { cfg = r; toast("Datos para contratos guardados."); } } }, "Guardar cambios")), { color: "c3", nota: "Se guardan solo en este equipo y se usan al crear contratos (Documentos → Contratos)." });
   }
   function editorSeleccion() {
     const num = (v, min, max, w) => h("input", { value: v, inputMode: "numeric", style: { width: w || "90px" }, "data-min": min, "data-max": max });
@@ -153,7 +163,7 @@ async function paginaConfiguracion(ctx) {
     const marcas = cfg.pruebas_ranking.map(([k, n]) => ({ k, n, on: cfg.comparables.includes(k), caja: h("input", { type: "checkbox", checked: cfg.comparables.includes(k) }), nombre: h("input", { value: n, style: { maxWidth: "260px" } }) }));
     const campo = (t, x, ayuda) => h("label", { class: "campo" }, t, h("span", { class: "x" }, x), ayuda ? h("small", { class: "tenue" }, ayuda) : null);
     const guardar = async () => {
-      const r = await intentar(() => llamar("config_guardar", { ...cfg, reagendas_pruebas: c.rp.value, reagendas_entrevistas: c.re.value, pruebas_por_hora: c.ph.value, entrevistas_por_dia: c.ed.value,
+      const r = await intentar(() => llamarCfg("config_guardar", { ...cfg, reagendas_pruebas: c.rp.value, reagendas_entrevistas: c.re.value, pruebas_por_hora: c.ph.value, entrevistas_por_dia: c.ed.value,
         pruebas_horario: c.hp.value, entrevistas_horario: c.he.value, umbral_a: Number(c.ua.value) / 100, umbral_b: Number(c.ub.value) / 100, hora_desde: c.d.value, hora_hasta: c.hh.value,
         comparables: marcas.filter((m) => m.caja.checked).map((m) => m.k), pruebas_ranking: marcas.map((m) => [m.k, m.nombre.value]) }, []));
       if (r) { cfg = r; cfgSel = null; toast("Reclutamiento guardado."); }
@@ -175,7 +185,7 @@ async function paginaConfiguracion(ctx) {
     pinta();
     return tarjeta("Ficha de evaluación (pruebas de habilidades)", h("div", {}, caja, h("div", { style: { display: "flex", gap: "8px" } }, h("button", { class: "btn sec", onclick: () => { secs.push({ nombre: "Nueva sección", global: "", texto: "Criterio | 5" }); pinta(); } }, "+ Sección"), h("button", { class: "btn pri", onclick: async () => {
       const secciones = []; for (const s of secs) { const criterios = s.texto.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf("|"); return i < 0 ? [l, 5] : [l.slice(0, i).trim(), parseFloat(l.slice(i + 1).replace(",", ".")) || 0]; }); secciones.push({ nombre: s.nombre, global: s.global || null, criterios }); }
-      const r = await intentar(() => llamar("config_guardar", { ...cfg, secciones }, [])); if (r) { cfg = r; toast("Ficha guardada."); } } }, "Guardar"))), { color: "c3", nota: "Secciones y criterios con su calificación máxima. Las pruebas ya guardadas conservan sus notas." });
+      const r = await intentar(() => llamarCfg("config_guardar", { ...cfg, secciones }, [])); if (r) { cfg = r; toast("Ficha guardada."); } } }, "Guardar"))), { color: "c3", nota: "Secciones y criterios con su calificación máxima. Las pruebas ya guardadas conservan sus notas." });
   }
   async function cargar() {
     cfg = await intentar(() => llamar("config_obtener")); if (!cfg) return;

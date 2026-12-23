@@ -5,8 +5,7 @@ function crearForm(mod, ctx, idActual = () => null) {
   let adjuntos = [];
   let guia = "fecha_fin";
   const raiz = h("div", { class: "rejilla" });
-  const L = ctx.listas;
-  const opcionesDe = (c) => (L.campos[mod.clave] || L.campos[mod.tabla] || {})[c.clave] || c.opciones || [];
+  const opcionesDe = (c) => (ctx.listas.campos[mod.clave] || ctx.listas.campos[mod.tabla] || {})[c.clave] || c.opciones || [];
 
   function rellenarSelect(sel, lista, valor) {
     const v = valor ?? sel.value;

@@ -21,6 +21,8 @@ def _txt(v):
 
 
 def _leer_candidatos(wb, informe):
+    if "Candidatos" not in wb.sheetnames:
+        raise ValueError("el libro no tiene la hoja «Candidatos»")
     ws = wb["Candidatos"]
     cab = {sel.clave_nombre(ws.cell(4, c).value): c for c in range(1, ws.max_column + 1)
            if ws.cell(4, c).value}
@@ -47,6 +49,8 @@ def _leer_candidatos(wb, informe):
 
 def _evaluaciones_hoja(wb):
     """{clave_nombre: texto_json} de la hoja Evaluaciones (una fila por candidato)."""
+    if "Evaluaciones" not in wb.sheetnames:
+        return {}
     ws = wb["Evaluaciones"]
     # columnas de criterios en el orden de evaluacion.SECCIONES (se saltan las de % y notas)
     cols = {}
@@ -135,6 +139,8 @@ def _todo_cero(det):
 
 
 def _programacion(wb):
+    if "Seguimiento" not in wb.sheetnames:
+        return []
     ws = wb["Seguimiento"]
     cab = None
     for r in range(1, 12):
