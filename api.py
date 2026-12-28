@@ -542,9 +542,10 @@ class Api:
             if datos["periodo_hasta"] < datos["periodo_desde"]:
                 raise ValueError("El periodo laborado es inválido (hasta < desde).")
             datos["dias"] = logica.leer_dias(datos["dias"])
-            if datos["dias"] != logica.dias_vacaciones(datos["fecha_inicio"], datos["fecha_fin"]):
+            if not logica.dias_coinciden(datos["dias"], datos["fecha_inicio"], datos["fecha_fin"]):
                 raise ValueError("Los días de goce no coinciden con las fechas. Cambia los días, "
-                                 "el último día o la fecha de regreso y se ajustan solos.")
+                                 "el último día o la fecha de regreso y se ajustan solos. "
+                                 "(Se permite medio día solo en el último día.)")
             emp = bd.obtener("empleados", datos["empleado_id"])
             if emp and emp.get("fecha_ingreso") and datos["fecha_inicio"] < logica.a_iso(emp["fecha_ingreso"]):
                 raise ValueError("El primer día de goce no puede ser anterior a la fecha de ingreso "

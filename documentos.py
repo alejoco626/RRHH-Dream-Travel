@@ -194,7 +194,7 @@ def generar_solicitud_vacaciones(vacacion):
 
     p[8].runs[0].text = f"{CIUDAD}, {logica.fecha_cabecera(vacacion['fecha_solicitud'])} "
 
-    cantidad = logica.texto_cantidad_dias(vacacion["dias"])
+    cantidad = logica.texto_cantidad_vacacion(vacacion)
     if vacacion["fecha_inicio"] == vacacion["fecha_fin"]:
         cuando = f"a gozarse en la fecha {logica.fecha_cabecera(vacacion['fecha_inicio'])}"
     else:
@@ -236,7 +236,7 @@ def generar_constancia_vacaciones(vacacion):
 
     p[46].runs[0].text = f"{CIUDAD}, {logica.fecha_cabecera(fecha_constancia)} "
 
-    cantidad = logica.texto_cantidad_dias(vacacion["dias"])
+    cantidad = logica.texto_cantidad_vacacion(vacacion)
     if vacacion["fecha_inicio"] == vacacion["fecha_fin"]:
         gozado = f"El día {logica.fecha_larga(vacacion['fecha_inicio'])} he gozado"
     else:

@@ -74,6 +74,19 @@ def dias_vacaciones(inicio, fin):
     return total
 
 
+def dias_coinciden(dias, inicio, fin):
+    """Los días coinciden con el rango, o sobran exactamente medio día porque el último día
+    (de lunes a viernes) se goza solo la mitad (ej. 1.5 días = lunes completo y medio martes)."""
+    total = dias_vacaciones(inicio, fin)
+    if abs(dias - total) < 1e-9:
+        return True
+    return abs(dias - (total - 0.5)) < 1e-9 and peso_dia(parsear_fecha(fin)) == 1.0
+
+
+def medio_dia_final(dias, inicio, fin):
+    return float(dias) < dias_vacaciones(inicio, fin) - 1e-9
+
+
 def leer_dias(texto):
     try:
         dias = float(str(texto).strip().replace(",", "."))
@@ -140,6 +153,13 @@ def fecha_larga(f):
 def fecha_amonestacion(f):
     f = parsear_fecha(f)
     return f"{f.day} {MESES[f.month - 1].capitalize()} {f.year}"
+
+
+def texto_cantidad_vacacion(v):
+    t = texto_cantidad_dias(v["dias"])
+    if medio_dia_final(v["dias"], v["fecha_inicio"], v["fecha_fin"]):
+        t += " (el último día, medio día)"
+    return t
 
 
 def texto_cantidad_dias(dias):

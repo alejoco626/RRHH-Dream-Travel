@@ -15,13 +15,13 @@ function crearForm(mod, ctx, idActual = () => null) {
   }
   function rellenarEmpleados(sel, valor) {
     const v = valor ?? sel.value;
-    sel.replaceChildren(h("option", { value: "" }, "— elige —"), ...L.empleados.map((e) => h("option", { value: String(e.id) }, e.nombre)));
+    sel.replaceChildren(h("option", { value: "" }, "— elige —"), ...ctx.listas.empleados.map((e) => h("option", { value: String(e.id) }, e.nombre)));
     sel.value = v || "";
   }
   function pintarAdjuntos(caja) {
     caja.replaceChildren(...adjuntos.map((a, i) => h("div", { class: "adj" },
       h("span", { class: "n", title: a.nombre }, "📎 " + a.nombre),
-      h("select", { onchange: (e) => { a.categoria = e.target.value; } }, L.categorias.map((c) => h("option", { value: c, selected: c === a.categoria }, c))),
+      h("select", { onchange: (e) => { a.categoria = e.target.value; } }, ctx.listas.categorias.map((c) => h("option", { value: c, selected: c === a.categoria }, c))),
       h("button", { class: "btn sec peq", type: "button", onclick: () => intentar(() => llamar("abrir_archivo", a.archivo, a.origen)) }, "Ver"),
       h("button", { class: "btn peligro peq", type: "button", onclick: () => { adjuntos.splice(i, 1); pintarAdjuntos(caja); } }, "Quitar"))));
     if (!adjuntos.length) caja.append(h("div", { class: "nota", style: { padding: 0 } }, "Sin archivos"));
@@ -47,7 +47,7 @@ function crearForm(mod, ctx, idActual = () => null) {
     } else if (c.tipo === "adjuntos") {
       const caja = h("div", {}); extra = h("div", {}, caja, h("button", { class: "btn sec peq", type: "button", style: { marginTop: "8px" }, onclick: async () => {
         const r = await intentar(() => llamar("elegir_archivos", false, true));
-        (r || []).forEach((f) => { if (adjuntos.some((x) => x.origen === f.ruta)) toast(`«${f.nombre}» ya estaba agregado.`); else adjuntos.push({ id: null, archivo: null, origen: f.ruta, nombre: f.nombre, categoria: L.categorias[L.categorias.length - 1] || "Otro" }); });
+        (r || []).forEach((f) => { if (adjuntos.some((x) => x.origen === f.ruta)) toast(`«${f.nombre}» ya estaba agregado.`); else adjuntos.push({ id: null, archivo: null, origen: f.ruta, nombre: f.nombre, categoria: ctx.listas.categorias[ctx.listas.categorias.length - 1] || "Otro" }); });
         pintarAdjuntos(caja);
       } }, "+ Agregar archivos"));
       extra.caja = caja; extra.pinta = () => pintarAdjuntos(caja);

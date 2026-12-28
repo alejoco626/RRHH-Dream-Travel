@@ -16,6 +16,14 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.20": {
+        "nuevo": [
+            "Vacaciones: se permite medio día en el último día de goce (por ejemplo, 1.5 días = lunes completo y medio martes); las solicitudes y constancias lo indican",
+        ],
+        "correcciones": [
+            "Los formularios (vacaciones, amonestaciones, memos, ausencias, empleados) volvían a abrirse sin sus campos, incluida la subida de documentos, por un error de la versión 1.4.19",
+        ],
+    },
     "1.4.19": {
         "nuevo": [
             "Candidatos: «Cargar datos (JSON o Excel)» ahora también lee libros de Excel (.xlsx) con la planilla de candidatos; muestra un resumen y qué revisar antes de guardar",

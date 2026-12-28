@@ -756,6 +756,11 @@ class PruebasApi(unittest.TestCase):
             self.assertEqual(r["datos"]["valores"]["folio"], "2026-0001")
             v["dias"] = "4"
             self.assertIn("no coinciden", a.guardar("vacaciones", r["datos"]["id"], v)["error"])
+            # 1.5 días: lunes completo y medio martes
+            v.update(dias="1.5", fecha_inicio="14/12/2026", fecha_fin="15/12/2026", folio="")
+            r2 = a.guardar("vacaciones", None, v)
+            self.assertTrue(r2["ok"], r2)
+            self.assertEqual(float(r2["datos"]["valores"]["dias"]), 1.5)
 
     def test_informe_config_y_respaldo_por_api(self):
         with tempfile.TemporaryDirectory() as t:
@@ -1636,6 +1641,18 @@ class PruebasEtapas(unittest.TestCase):
         self.assertFalse(e["ok"])
         self.assertIn("libro de Excel", e["error"])
         os.remove(malo)
+
+    def test_vacaciones_uno_y_medio_dias(self):
+        self.assertEqual(logica.leer_dias("1.5"), 1.5)
+        # lunes 4/1/2027 completo + medio martes
+        self.assertEqual(logica.fecha_fin_por_dias("2027-01-04", 1.5).isoformat(), "2027-01-05")
+        self.assertTrue(logica.dias_coinciden(1.5, "2027-01-04", "2027-01-05"))
+        self.assertTrue(logica.dias_coinciden(2.0, "2027-01-04", "2027-01-05"))
+        self.assertFalse(logica.dias_coinciden(1.0, "2027-01-04", "2027-01-05"))
+        self.assertFalse(logica.dias_coinciden(1.5, "2027-01-04", "2027-01-06"))
+        self.assertTrue(logica.medio_dia_final(1.5, "2027-01-04", "2027-01-05"))
+        self.assertIn("medio día", logica.texto_cantidad_vacacion({"dias": 1.5, "fecha_inicio": "2027-01-04", "fecha_fin": "2027-01-05"}))
+        self.assertNotIn("medio día", logica.texto_cantidad_vacacion({"dias": 2.0, "fecha_inicio": "2027-01-04", "fecha_fin": "2027-01-05"}))
 
     def test_descartar_siempre_se_puede(self):
         self.assertTrue(self.a.candidato_estado(self.id, "Descartado", "Declinó")["ok"])
