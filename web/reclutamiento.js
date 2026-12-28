@@ -158,7 +158,7 @@ async function paginaCandidatos(m, ctx) {
         const r = await intentar(() => llamar("candidato_docs_agregar", id, fs.map((x) => x.ruta), cat.value)); if (r) { pintarDocs(r); toast(fs.length === 1 ? "Documento agregado." : `${fs.length} documentos agregados.`); }
       } }, "+ Subir documentos");
       docsBox.replaceChildren(h("small", {}, `Documentos (${o.docs.length})`), ...filas, !o.docs.length ? h("div", { class: "nota", style: { padding: 0 } }, "Sin documentos") : null,
-        h("div", { class: "adj" }, h("span", { class: "n tenue" }, "Tipo:"), cat, agregar));
+        h("div", { class: "adj sube" }, cat, agregar));
     };
     const cargarDocs = () => intentar(() => llamar("candidato_docs", id), true).then((o) => { if (o && est.id === id) pintarDocs(o); });
     cargarDocs();

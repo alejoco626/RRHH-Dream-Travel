@@ -164,6 +164,7 @@ svg text{fill:var(--sec);font:11px "Segoe UI",system-ui,sans-serif}
 .adj{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--borde);border-radius:9px;margin-top:6px}
 .adj .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adj select{width:auto;padding:3px 6px}
+.docs-cand{margin-top:12px}.docs-cand small{display:block;margin-bottom:2px}.adj.sube{flex-wrap:wrap;border:0;padding:0}.adj.sube select{flex:1;min-width:120px}
 .estado-ok{display:flex;align-items:center;gap:12px}
 .estado-ok .sello{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:rgba(27,138,90,.15);color:var(--ok)}
 .estado-ok.mal .sello{background:rgba(192,40,60,.15);color:var(--mal)}
