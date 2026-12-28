@@ -647,7 +647,7 @@ class Api:
     @seguro
     def elegir_archivos(self, pdf=False, multiple=False):
         tipos = ("PDF (*.pdf)",) if pdf else (
-            "Documentos e imágenes (*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.xlsm;*.png;*.jpg;*.jpeg)",)
+            "Documentos e imágenes (*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.xlsm;*.csv;*.txt;*.png;*.jpg;*.jpeg;*.webp)",)
         r = self._dialogo("abrir", tipos=tipos, multiple=multiple)
         if not r:
             return []
@@ -1635,6 +1635,38 @@ class Api:
                     f"{sel.formato_agenda(a)}; se reagendó para {sel.formato_agenda(b)}")
         return {"id": nuevo, "avisos": [a for a in avisos if a not in duplicado],
                 "reagendado": [t for t, _, _ in cambios] if reagenda == "registrar" else []}
+
+    # --- documentos del candidato (CV, pruebas, recibos, fotos…)
+    @seguro
+    def candidato_docs(self, id_registro):
+        return {"docs": self._adjuntos_de("candidatos", id_registro), "categorias": list(bd.CATEGORIAS_ADJUNTO)}
+
+    @seguro
+    def candidato_docs_agregar(self, id_registro, rutas, categoria="Otro"):
+        if bd.obtener("candidatos", id_registro) is None:
+            raise ValueError("El candidato ya no existe.")
+        copiadas = []
+        try:
+            for ruta in rutas:
+                nombre = bd.copiar_archivo(ruta)
+                copiadas.append(nombre)
+                bd.agregar_adjunto("candidatos", id_registro, nombre, categoria or "Otro")
+        except BaseException:
+            _deshacer_copias(copiadas)
+            raise
+        return self.candidato_docs(id_registro)["datos"]
+
+    @seguro
+    def candidato_doc_categoria(self, id_adjunto, categoria):
+        bd._ejecutar("UPDATE adjuntos SET categoria = ? WHERE id = ? AND tabla = 'candidatos'", (categoria, id_adjunto))
+        return True
+
+    @seguro
+    def candidato_doc_quitar(self, id_adjunto):
+        for x in bd._consultar("SELECT archivo FROM adjuntos WHERE id = ? AND tabla = 'candidatos'", (id_adjunto,)):
+            bd.quitar_adjunto(id_adjunto)
+            bd.quitar_copia(x["archivo"])
+        return True
 
     @seguro
     def candidato_eliminar(self, id_registro):

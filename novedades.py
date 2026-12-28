@@ -16,6 +16,11 @@ SECCIONES = (
 )
 
 NOVEDADES = {
+    "1.4.21": {
+        "nuevo": [
+            "Candidatos: en la ficha de cada candidato ya se pueden subir documentos (PDF, Word, Excel, fotos…: CV, pruebas, recibo de luz, etc.), cambiarles el tipo, verlos y quitarlos",
+        ],
+    },
     "1.4.20": {
         "nuevo": [
             "Vacaciones: se permite medio día en el último día de goce (por ejemplo, 1.5 días = lunes completo y medio martes); las solicitudes y constancias lo indican",

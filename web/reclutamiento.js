@@ -146,6 +146,22 @@ async function paginaCandidatos(m, ctx) {
     const fila = (t, v) => (v ? h("div", { class: "dato" }, h("small", {}, t), h("div", {}, v)) : null);
     const barrasP = h("div", { class: "mini-pruebas" }, cfg.pruebas.map(([k, n]) => h("div", { class: "mp" }, h("small", {}, CORTO[k]), chipPct(f.resultados[k], cfg))));
     const cierres = cfg.estados.filter((e) => e !== f.estado);
+    const docsBox = h("div", { class: "docs-cand" }, h("small", {}, "Documentos"), esqueleto(2));
+    const pintarDocs = (o) => {
+      const filas = o.docs.map((d) => h("div", { class: "adj" }, h("span", { class: "n", title: d.nombre }, "📎 " + d.nombre),
+        h("select", { onchange: (e) => intentar(() => llamar("candidato_doc_categoria", d.id, e.target.value)) }, o.categorias.concat(o.categorias.includes(d.categoria) ? [] : [d.categoria]).map((c) => h("option", { value: c, selected: c === d.categoria }, c))),
+        h("button", { class: "btn sec peq", type: "button", onclick: () => intentar(() => llamar("abrir_archivo", d.archivo, null)) }, "Ver"),
+        h("button", { class: "btn peligro peq", type: "button", onclick: async () => { if (!(await confirmar(`¿Quitar «${d.nombre}» de este candidato?`))) return; if (await intentar(() => llamar("candidato_doc_quitar", d.id))) cargarDocs(); } }, "Quitar")));
+      const cat = h("select", {}, o.categorias.map((c) => h("option", { value: c }, c)));
+      const agregar = h("button", { class: "btn sec peq", type: "button", onclick: async () => {
+        const fs = await intentar(() => llamar("elegir_archivos", false, true)); if (!fs || !fs.length) return;
+        const r = await intentar(() => llamar("candidato_docs_agregar", id, fs.map((x) => x.ruta), cat.value)); if (r) { pintarDocs(r); toast(fs.length === 1 ? "Documento agregado." : `${fs.length} documentos agregados.`); }
+      } }, "+ Subir documentos");
+      docsBox.replaceChildren(h("small", {}, `Documentos (${o.docs.length})`), ...filas, !o.docs.length ? h("div", { class: "nota", style: { padding: 0 } }, "Sin documentos") : null,
+        h("div", { class: "adj" }, h("span", { class: "n tenue" }, "Tipo:"), cat, agregar));
+    };
+    const cargarDocs = () => intentar(() => llamar("candidato_docs", id), true).then((o) => { if (o && est.id === id) pintarDocs(o); });
+    cargarDocs();
     const histBox = h("details", { class: "hist-det" }, h("summary", {}, "Historial de esta persona"), esqueleto(2));
     intentar(() => llamar("candidato_obtener", id), true).then((o) => { if (o && est.id === id) histBox.replaceChildren(h("summary", {}, `Historial de esta persona (${o.historial.length})`), lineaHistorial(o.historial)); });
     detalle.replaceChildren(
@@ -155,6 +171,7 @@ async function paginaCandidatos(m, ctx) {
         barrasP,
         f.duplicado.length ? h("div", { class: "aviso-reag limite" }, h("b", {}, "⚠ Posible duplicado"), f.duplicado.map((t) => h("div", {}, t.replace(/^Posible duplicado:? ?/, "")))) : null,
         h("div", { class: "reag-ficha" }, h("small", {}, "Reagendas"), medidorReag(f.reagendas.pruebas, "prueba"), medidorReag(f.reagendas.entrevistas, "entrevista"), avisoReag(f.reagendas), histBox),
+        docsBox,
         f.falta.length && f.hechas ? h("div", { class: "aviso-falta" }, "Falta registrar: " + f.falta.join(", ").toLowerCase()) : null,
         f.sugerencia ? h("div", { class: "sugerencia" }, h("span", {}, `Siguiente paso sugerido: ${f.sugerencia}`), h("button", { class: "btn pri peq", onclick: () => cambiarEstado(f, f.sugerencia) }, "Aplicar")) : null,
         fila("Teléfono", f.telefono), fila("Correo", f.correo), fila("Fuente", f.fuente), fila("Se postuló", fmtF(f.fecha_aplicacion)),

@@ -57,7 +57,7 @@ COLUMNAS = {
 }
 CON_EMPLEADO = ("amonestaciones", "vacaciones", "memos", "ausencias")
 VERSION_ESQUEMA = 14
-CATEGORIAS_ADJUNTO = ["CV", "Prueba de Excel", "Otro"]
+CATEGORIAS_ADJUNTO = ["CV", "Prueba de Excel", "Prueba de habilidades", "Recibo de luz", "Otro"]
 EXT_ADJUNTOS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".xlsm")
 
 TPL_EMPLEADOS = """

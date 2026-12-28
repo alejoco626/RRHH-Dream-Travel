@@ -1654,6 +1654,28 @@ class PruebasEtapas(unittest.TestCase):
         self.assertIn("medio día", logica.texto_cantidad_vacacion({"dias": 1.5, "fecha_inicio": "2027-01-04", "fecha_fin": "2027-01-05"}))
         self.assertNotIn("medio día", logica.texto_cantidad_vacacion({"dias": 2.0, "fecha_inicio": "2027-01-04", "fecha_fin": "2027-01-05"}))
 
+    def test_documentos_del_candidato(self):
+        carpeta = os.path.dirname(bd.RUTA_DB)
+        f1, f2 = os.path.join(carpeta, "recibo.pdf"), os.path.join(carpeta, "cv.docx")
+        for f in (f1, f2):
+            with open(f, "wb") as x:
+                x.write(b"datos")
+        r = self.a.candidato_docs_agregar(self.id, [f1, f2], "Recibo de luz")
+        self.assertTrue(r["ok"], r)
+        docs = r["datos"]["docs"]
+        self.assertEqual(len(docs), 2)
+        self.assertIn("Recibo de luz", r["datos"]["categorias"])
+        self.assertTrue(os.path.exists(bd.ruta_archivo(docs[0]["archivo"])))
+        self.assertTrue(self.a.candidato_doc_categoria(docs[1]["id"], "CV")["ok"])
+        self.assertEqual(self.a.candidato_docs(self.id)["datos"]["docs"][1]["categoria"], "CV")
+        self.assertTrue(self.a.candidato_doc_quitar(docs[0]["id"])["ok"])
+        self.assertFalse(os.path.exists(bd.ruta_archivo(docs[0]["archivo"])))
+        self.assertEqual(len(self.a.candidato_docs(self.id)["datos"]["docs"]), 1)
+        malo = self.a.candidato_docs_agregar(self.id, [os.path.join(carpeta, "no_existe.pdf")], "CV")
+        self.assertFalse(malo["ok"])
+        for f in (f1, f2):
+            os.remove(f)
+
     def test_descartar_siempre_se_puede(self):
         self.assertTrue(self.a.candidato_estado(self.id, "Descartado", "Declinó")["ok"])
         self.assertEqual(self.estado(), "Descartado")
